@@ -1,0 +1,97 @@
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+
+import { Slider } from "@/components/ui/slider";
+import { fmtDayTime, grid, NOW_MS } from "@/lib/grid-data";
+import { MAX_THRESHOLD_PCT, MIN_THRESHOLD_PCT, useSettings } from "@/lib/settings";
+
+const NAV = [
+  { to: "/", label: "Overview" },
+  { to: "/feeders", label: "Feeders" },
+  { to: "/alerts", label: "Alerts" },
+  { to: "/model", label: "Model" },
+] as const;
+
+function Logo() {
+  return (
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 shadow-glow">
+      <svg viewBox="0 0 64 64" className="size-6" aria-hidden="true">
+        <path
+          d="M6 34h13l5-17 9 32 7-23 4 8h14"
+          fill="none"
+          stroke="var(--primary)"
+          strokeWidth="5.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { thresholdPct, setThresholdPct, alerts, acknowledged } = useSettings();
+  const openAlerts = alerts.filter((a) => !acknowledged.has(a.id) && a.level !== "watch").length;
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
+          <Link to="/" className="flex items-center gap-3">
+            <Logo />
+            <span className="font-display text-lg font-semibold tracking-tight">
+              GridPulse <span className="text-primary">AI</span>
+            </span>
+          </Link>
+
+          <nav aria-label="Main" className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto md:order-none md:w-auto">
+            {NAV.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                activeOptions={{ exact: item.to === "/" }}
+                className="flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                activeProps={{ className: "bg-accent text-foreground" }}
+              >
+                {item.label}
+                {item.to === "/alerts" && openAlerts > 0 ? (
+                  <span className="rounded-full bg-warning px-1.5 font-mono text-xs text-primary-foreground">
+                    {openAlerts}
+                  </span>
+                ) : null}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-3">
+            <label htmlFor="threshold" className="text-sm text-muted-foreground">
+              Alert threshold
+            </label>
+            <Slider
+              id="threshold"
+              aria-label="Alert threshold, percent of feeder capacity"
+              className="w-28 sm:w-40"
+              min={MIN_THRESHOLD_PCT}
+              max={MAX_THRESHOLD_PCT}
+              step={1}
+              value={[thresholdPct]}
+              onValueChange={(v) => setThresholdPct(v[0] ?? thresholdPct)}
+            />
+            <span className="w-12 font-mono text-sm tabular-nums" data-testid="threshold-value">
+              {thresholdPct}%
+            </span>
+          </div>
+        </div>
+        <div className="border-t bg-muted/40">
+          <p className="mx-auto max-w-7xl px-4 py-1.5 text-xs text-muted-foreground sm:px-6">
+            {grid.meta.source === "synthetic"
+              ? "Sample data, not live grid readings. "
+              : `${grid.meta.datasetName ?? "Real utility dataset"} · ${grid.fleet ? `${grid.fleet.activeMeters.toLocaleString("en-IN")} active feeders (${grid.feeders.length}-feeder forecast cohort) · ` : ""}`}
+            Forecast issued {fmtDayTime(NOW_MS)} IST for the next 24 hours, in 15-minute steps.
+          </p>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+    </div>
+  );
+}
