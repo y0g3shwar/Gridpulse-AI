@@ -28,6 +28,11 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import platform
+import sys
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
@@ -35,6 +40,31 @@ import joblib
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import sklearn
+
+MODEL_VERSION = "tpcodl-final-v1"
+TIMEZONE = "Asia/Kolkata"
+UNITS = "MW"
+SCALING_FORMULA = "MW = Int-kWh-I * multiplying_factor * 4 / 1000"
+OFFICIAL_SPLIT_PROTOCOL = {
+    "officialTrainFolder": "train/feeder_load_survey (Sep 2025 boundary + Oct 2025 - Jul 2026)",
+    "officialValFolder": "val/feeder_load_survey (Aug - Sep 2026; Sep 2026 has a documented missing batch)",
+    "officialTestFolder": "test/feeder_load_survey/2026-10.parquet (Oct 2026; targets withheld by organisers)",
+    "internalChronologicalSplits": {
+        "train": "2025-10-15 to 2026-05-31 (fit model, inside official train/)",
+        "tune": "2026-06-01 to 2026-06-30 (early stopping & hyperparameter selection, inside official train/)",
+        "calibration": "2026-07-01 to 2026-07-31 (split-conformal 90% interval calibration, inside official train/)",
+        "validation": "2026-08-01 to 2026-08-31 (August 2026 validation/backtest, inside official val/ — NOT final official test)",
+    },
+    "officialTestUsedInTraining": False,
+    "officialTestStatus": "withheld_targets_oct_2026",
+}
+REQUIRED_MASTER_COLS = ["METER_CODE", "feeder_mask_id", "circle", "division", "substation", "multiplying_factor"]
+REQUIRED_LOAD_COLS = [
+    "METER_CODE", "INTERVAL_END_TIME", "Int-kWh-I", "Int-kWh-E", "Int-kVAh-I",
+    "VR", "VY", "VB", "THD-IR", "THD-IY", "THD-IB", "TermTemp", "CSQ",
+]
 
 STEP = pd.Timedelta(minutes=15)
 DAY = 96
@@ -570,8 +600,11 @@ def build_features(
     df["seasonal_avg_4w"] = dow_4w.mean(axis=1)
     df["seasonal_med_4w"] = dow_4w.median(axis=1)
 
-    # Historical baseline (same weekday & 15-min slot over previous 4 weeks) = benchmark to beat.
+    # Historical baseline (same weekday & 15-min slot over previous 4 weeks) = primary benchmark.
     df["baseline"] = pd.concat([y.shift(k * 7 * DAY) for k in range(1, 5)], axis=1).mean(axis=1)
+    # Strict day-ahead persistence: 23:45 reading from the previous day carried across all 96 steps.
+    midnight_prev = y.shift(1).where(df["slot"] == 0)
+    df["persistence"] = midnight_prev.ffill()
 
     df["holiday_lag_1d"] = df["is_holiday"].shift(DAY).fillna(0).astype(int)
     df["holiday_lag_7d"] = df["is_holiday"].shift(7 * DAY).fillna(0).astype(int)
@@ -604,16 +637,138 @@ def build_features(
     return df
 
 
+def get_package_versions() -> dict[str, str]:
+    return {
+        "python": platform.python_version(),
+        "lightgbm": lgb.__version__,
+        "pandas": pd.__version__,
+        "duckdb": duckdb.__version__,
+        "pyarrow": pa.__version__,
+        "scikit_learn": sklearn.__version__,
+        "numpy": np.__version__,
+        "joblib": joblib.__version__,
+    }
+
+
+def validate_inputs(con: duckdb.DuckDBPyConnection, root: Path) -> tuple[str, str, str, str]:
+    master_file = root / "reference" / "feeder_master.parquet"
+    train_files = sorted((root / "train" / "feeder_load_survey").glob("*.parquet"))
+    val_files = sorted((root / "val" / "feeder_load_survey").glob("*.parquet"))
+    test_file = root / "test" / "feeder_load_survey" / "2026-10.parquet"
+
+    missing_paths = []
+    if not master_file.is_file():
+        missing_paths.append(str(master_file))
+    if not train_files:
+        missing_paths.append(str(root / "train" / "feeder_load_survey" / "*.parquet"))
+    if not val_files:
+        missing_paths.append(str(root / "val" / "feeder_load_survey" / "*.parquet"))
+    if not test_file.is_file():
+        missing_paths.append(str(test_file))
+    if missing_paths:
+        raise FileNotFoundError(f"Missing required dataset files: {', '.join(missing_paths)}")
+
+    master_p = master_file.as_posix()
+    train_glob = (root / "train" / "feeder_load_survey" / "*.parquet").as_posix()
+    val_glob = (root / "val" / "feeder_load_survey" / "*.parquet").as_posix()
+    test_p = test_file.as_posix()
+
+    master_cols = {c[0] for c in con.sql(f"DESCRIBE SELECT * FROM '{master_p}'").fetchall()}
+    miss_m = sorted(set(REQUIRED_MASTER_COLS) - master_cols)
+    if miss_m:
+        raise ValueError(f"feeder_master.parquet missing required columns: {miss_m}")
+
+    load_cols = {c[0] for c in con.sql(f"DESCRIBE SELECT * FROM '{train_files[0].as_posix()}'").fetchall()}
+    miss_l = sorted(set(REQUIRED_LOAD_COLS) - load_cols)
+    if miss_l:
+        raise ValueError(f"feeder_load_survey missing required columns: {miss_l}")
+
+    test_cols = {c[0] for c in con.sql(f"DESCRIBE SELECT * FROM '{test_p}'").fetchall()}
+    miss_t = sorted({"METER_CODE", "INTERVAL_END_TIME"} - test_cols)
+    if miss_t:
+        raise ValueError(f"test 2026-10.parquet missing required columns: {miss_t}")
+
+    return master_p, train_glob, val_glob, test_p
+
+
+def atomic_write_json(path: Path, payload: dict, compact: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.stem}_", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            if compact:
+                json.dump(payload, fh, separators=(",", ":"))
+            else:
+                json.dump(payload, fh, indent=2)
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.remove(tmp_name)
+        raise
+
+
 def metrics(actual: np.ndarray, pred: np.ndarray) -> dict:
-    err = actual - pred
+    actual = np.asarray(actual, dtype=float)
+    pred = np.asarray(pred, dtype=float)
+    mask = np.isfinite(actual) & np.isfinite(pred)
+    if not mask.any():
+        return {"mae": 0.0, "rmse": 0.0, "mape": 0.0, "wape": 0.0, "biasMw": 0.0}
+    actual = actual[mask]
+    pred = pred[mask]
+    err = pred - actual  # positive = over-forecast, negative = under-forecast
+    abs_err = np.abs(err)
     # Guard tiny near-zero intervals so MAPE reflects operational demand accuracy cleanly.
     valid = actual > 0.05
-    mape = float(np.mean(np.abs(err[valid]) / actual[valid]) * 100) if valid.any() else 0.0
+    mape = float(np.mean(abs_err[valid] / actual[valid]) * 100) if valid.any() else 0.0
+    denom = float(np.sum(np.abs(actual)))
+    wape = float(np.sum(abs_err) / denom * 100) if denom > 1e-6 else 0.0
     return {
-        "mae": float(np.mean(np.abs(err))),
+        "mae": float(np.mean(abs_err)),
         "rmse": float(np.sqrt(np.mean(err**2))),
         "mape": mape,
+        "wape": wape,
+        "biasMw": float(np.mean(err)),
     }
+
+
+def peak_mae(frame: pd.DataFrame, pred_col: str) -> float:
+    days = frame["timestamp"].dt.normalize()
+    g = frame.groupby(["feeder_id", days], sort=False)
+    actual_peak = g["load_mw"].max()
+    pred_peak = g[pred_col].max()
+    valid = actual_peak.notna() & pred_peak.notna()
+    if not valid.any():
+        return 0.0
+    return float(np.mean(np.abs(pred_peak[valid] - actual_peak[valid])))
+
+
+def horizon_metrics(test_df: pd.DataFrame) -> list[dict]:
+    buckets = [
+        ("15m – 1h (steps 1–4)", 0, 3),
+        ("1h – 6h (steps 5–24)", 4, 23),
+        ("6h – 12h (steps 25–48)", 24, 47),
+        ("12h – 24h (steps 49–96)", 48, 95),
+    ]
+    rows = []
+    for label, lo, hi in buckets:
+        sub = test_df[(test_df["slot"] >= lo) & (test_df["slot"] <= hi)]
+        if sub.empty:
+            continue
+        m = metrics(sub["load_mw"].to_numpy(), sub["pred"].to_numpy())
+        b = metrics(sub["load_mw"].to_numpy(), sub["base"].to_numpy())
+        rows.append({
+            "window": label,
+            "steps": f"{lo + 1}-{hi + 1}",
+            "mae": round(m["mae"], 3),
+            "rmse": round(m["rmse"], 3),
+            "wape": round(m["wape"], 2),
+            "biasMw": round(m["biasMw"], 3),
+            "baselineMae": round(b["mae"], 3),
+            "maeImprovementPct": round((1 - m["mae"] / max(b["mae"], 1e-6)) * 100, 1),
+            "intervalCoveragePct": round(float(sub["covered"].mean()) * 100, 1),
+            "intervalHalfWidthMw": round(float(sub["hw"].mean()), 2),
+        })
+    return rows
 
 
 def predict_mw(model: lgb.LGBMRegressor, frame: pd.DataFrame) -> np.ndarray:
@@ -629,16 +784,19 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default="ml/.work/dataset/statement_1")
     parser.add_argument("--out", default="src/data/gridpulse.json")
+    parser.add_argument("--artifact-dir", default="ml/artifacts")
+    parser.add_argument("--report-dir", default="reports/tpcodl-final")
     parser.add_argument("--model-out", default="")
     parser.add_argument("--now", default="2026-09-01", help="Forecast start date (IST, midnight)")
     parser.add_argument("--per-circle", type=int, default=5, help="Representative feeders per circle")
+    parser.add_argument("--data-mode", choices=["replay", "live", "simulated"], default="replay")
     args = parser.parse_args()
 
+    generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    pkg_versions = get_package_versions()
     root = Path(args.root)
-    master_p = (root / "reference" / "feeder_master.parquet").as_posix()
-    train_glob = (root / "train" / "feeder_load_survey" / "*.parquet").as_posix()
-    val_glob = (root / "val" / "feeder_load_survey" / "*.parquet").as_posix()
-    test_p = (root / "test" / "feeder_load_survey" / "2026-10.parquet").as_posix()
+    artifact_dir = Path(args.artifact_dir)
+    report_dir = Path(args.report_dir)
 
     now = pd.Timestamp(args.now)  # e.g. 2026-09-01 00:00 (interval start of first forecast step)
     start = pd.Timestamp("2025-10-01 00:00")
@@ -648,6 +806,9 @@ def main() -> None:
     holidays = {h["date"] for h in ODISHA_HOLIDAYS}
 
     con = duckdb.connect()
+    print("0/6 Validating dataset paths & schemas...")
+    master_p, train_glob, val_glob, test_p = validate_inputs(con, root)
+
     print("1/6 Profiling full TPCODL fleet (41.25M rows)...")
     fleet = profile_fleet(con, master_p, train_glob, val_glob, test_p)
     print(f"    Master: {fleet['masterFeeders']} feeders | Active: {fleet['activeMeters']} | Circles: {fleet['circlesCount']} | Rows: {fleet['observedRows']:,}")
@@ -734,24 +895,25 @@ def main() -> None:
             verbose=-1,
             **params,
         )
-        model.fit(
-            train[FEATURES],
-            train[TARGET],
-            eval_X=tune[FEATURES],
-            eval_y=tune[TARGET],
-            eval_metric="l1",
-            categorical_feature=cat_cols,
-            callbacks=[lgb.early_stopping(80, verbose=False)],
-        )
+        fit_kwargs = {
+            "eval_metric": "l1",
+            "categorical_feature": cat_cols,
+            "callbacks": [lgb.early_stopping(80, verbose=False)],
+        }
+        import inspect
+
+        if "eval_X" in inspect.signature(model.fit).parameters:
+            fit_kwargs["eval_X"] = tune[FEATURES]
+            fit_kwargs["eval_y"] = tune[TARGET]
+        else:
+            fit_kwargs["eval_set"] = [(tune[FEATURES], tune[TARGET])]
+        model.fit(train[FEATURES], train[TARGET], **fit_kwargs)
         score = float(np.mean(np.abs(tune["load_mw"] - predict_mw(model, tune))))
         print(f"    params={params} trees={model.best_iteration_} tune MAE={score:.4f} MW")
         if best is None or score < best[0]:
             best = (score, params, model)
     assert best is not None
     _, best_params, model = best
-    if args.model_out:
-        Path(args.model_out).parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(model, args.model_out)
 
     print("5/6 Calibrating split-conformal 90% intervals & evaluating on Aug 2026...")
     cal = cal.assign(pred=predict_mw(model, cal))
@@ -787,9 +949,35 @@ def main() -> None:
             "rmseImprovementPct": round((1 - m["rmse"] / max(b["rmse"], 1e-6)) * 100, 1),
             "intervalCoveragePct": round(float(g["covered"].mean()) * 100, 1),
             "intervalHalfWidthMw": round(float(g["hw"].mean()), 2),
+            "peakMaeMw": round(peak_mae(g, "pred"), 3),
+            "baselinePeakMaeMw": round(peak_mae(g, "base"), 3),
         }
 
     overall = summarise(test)
+    baseline_defs = [
+        ("lightgbm", "LightGBM (direct 24h)", "pred"),
+        ("historical_4w", "4-week same-weekday avg", "base"),
+        ("seasonal_naive_7d", "Previous-week naive (lag 7d)", "lag_7d"),
+        ("seasonal_naive_1d", "Previous-day naive (lag 1d)", "lag_1d"),
+        ("persistence", "Midnight persistence (prev. 23:45)", "persistence"),
+    ]
+    baselines = []
+    lgbm_mae = max(overall["model"]["mae"], 1e-6)
+    for key, label, col in baseline_defs:
+        bm = metrics(test["load_mw"].to_numpy(), test[col].to_numpy())
+        baselines.append({
+            "key": key,
+            "label": label,
+            "mae": round(bm["mae"], 3),
+            "rmse": round(bm["rmse"], 3),
+            "mape": round(bm["mape"], 2),
+            "wape": round(bm["wape"], 2),
+            "biasMw": round(bm["biasMw"], 3),
+            "peakMaeMw": round(peak_mae(test, col), 3),
+            "maeVsLightgbmPct": round((bm["mae"] / lgbm_mae - 1) * 100, 1) if key != "lightgbm" else 0.0,
+        })
+    per_horizon = horizon_metrics(test)
+
     importance = model.booster_.feature_importance(importance_type="gain")
     importance = importance / importance.sum() * 100
     feature_importance = sorted(
@@ -797,7 +985,7 @@ def main() -> None:
         key=lambda d: -d["gainPct"],
     )
 
-    print("6/6 Exporting compact dashboard JSON...")
+    print("6/6 Saving versioned artifact bundle & compact dashboard JSON...")
     future = data[data["timestamp"] >= now].copy()
     future["pred"] = predict_mw(model, future)
 
@@ -848,9 +1036,151 @@ def main() -> None:
 
     q_keys = ["rawRows", "duplicates", "missing", "outages", "noLoad", "stuck", "anomalies", "repaired", "cleanRows"]
     totals = {k: int(sum(q[k] for q in quality.values())) for k in q_keys}
+    splits_meta = {
+        "train": {"from": train["timestamp"].min().isoformat(), "to": train["timestamp"].max().isoformat(), "rows": int(len(train))},
+        "tune": {"from": tune["timestamp"].min().isoformat(), "to": tune["timestamp"].max().isoformat(), "rows": int(len(tune))},
+        "calibration": {"from": cal["timestamp"].min().isoformat(), "to": cal["timestamp"].max().isoformat(), "rows": int(len(cal))},
+        "test": {"from": test["timestamp"].min().isoformat(), "to": test["timestamp"].max().isoformat(), "rows": int(len(test))},
+    }
+
+    # Build versioned inference bundle so ml/predict.py never needs to retrain.
+    cohort_bundle = []
+    for code, row in enumerate(cohort.itertuples()):
+        fid = str(row.feeder_mask_id)
+        cohort_bundle.append({
+            "feederId": fid,
+            "meterCode": str(row.METER_CODE),
+            "feederCode": code,
+            "name": str(row.substation).title().replace("Odssp", "ODSSP").replace("Pss", "PSS").replace("Ntpc", "NTPC").replace("Nalco", "NALCO"),
+            "district": str(row.circle),
+            "circleCode": int(circle_codes[row.circle]),
+            "division": str(row.division),
+            "divisionCode": int(div_codes[row.division]),
+            "substation": str(row.substation),
+            "multiplyingFactor": int(row.multiplying_factor),
+            "type": archetypes[fid],
+            "capacityMw": capacities[fid],
+            "annualPeakMw": annual_peaks[fid],
+        })
+
+    bundle = {
+        "modelVersion": MODEL_VERSION,
+        "generatedAt": generated_at,
+        "dataCutoff": last_obs.isoformat(),
+        "dataStart": start.isoformat(),
+        "timezone": TIMEZONE,
+        "units": UNITS,
+        "stepMinutes": 15,
+        "horizonSteps": HORIZON,
+        "scalingFormula": SCALING_FORMULA,
+        "target": TARGET,
+        "features": FEATURES,
+        "catCols": cat_cols,
+        "featureLabels": FEATURE_LABELS,
+        "params": best_params,
+        "bestIteration": int(model.best_iteration_),
+        "randomSeed": 7,
+        "splits": splits_meta,
+        "packageVersions": pkg_versions,
+        "circleCodes": circle_codes,
+        "divCodes": div_codes,
+        "cohort": cohort_bundle,
+        "holidays": ODISHA_HOLIDAYS,
+        "conformal": {
+            "coverageTarget": COVERAGE_TARGET,
+            "halfWidthNormal": half_width,
+            "halfWidthHoliday": half_width_holiday,
+        },
+        "model": model,
+    }
+    model_bundle_path = Path(args.model_out) if args.model_out else (artifact_dir / f"gridpulse-{MODEL_VERSION}.joblib")
+    model_bundle_path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(bundle, model_bundle_path)
+
+    run_config = {
+        "modelVersion": MODEL_VERSION,
+        "generatedAt": generated_at,
+        "datasetName": "TPCODL 11 kV Feeder Load Survey (Statement 1)",
+        "dataMode": args.data_mode,
+        "evaluationLabel": "validation_backtest_aug_2026_not_official_test",
+        "splitProtocol": OFFICIAL_SPLIT_PROTOCOL,
+        "dataStart": start.isoformat(),
+        "dataAsOf": last_obs.isoformat(),
+        "forecastStart": now.isoformat(),
+        "timezone": TIMEZONE,
+        "units": UNITS,
+        "stepMinutes": 15,
+        "horizonSteps": HORIZON,
+        "scalingFormula": SCALING_FORMULA,
+        "target": TARGET,
+        "featureCount": len(FEATURES),
+        "features": FEATURES,
+        "catCols": cat_cols,
+        "params": best_params,
+        "bestIteration": int(model.best_iteration_),
+        "randomSeed": 7,
+        "splits": splits_meta,
+        "selectedFeeders": [c["feederId"] for c in cohort_bundle],
+        "artifactPath": model_bundle_path.as_posix(),
+        "packageVersions": pkg_versions,
+    }
+    dq_report = {
+        "generatedAt": generated_at,
+        "dataStart": start.isoformat(),
+        "dataAsOf": last_obs.isoformat(),
+        "timezone": TIMEZONE,
+        "scalingFormula": SCALING_FORMULA,
+        "splitProtocol": OFFICIAL_SPLIT_PROTOCOL,
+        "cleaningNotes": {
+            "duplicates": "Drop duplicate (METER_CODE, INTERVAL_END_TIME) keeping first",
+            "outages": "Int-kWh-I == 0 and (VR + VY + VB) < 100 V",
+            "noLoad": "Int-kWh-I == 0 and (VR + VY + VB) >= 100 V (preserved, not treated as outage)",
+            "stuckSensor": "Same positive load value repeated >= 2 h (8 intervals)",
+            "spikes": "Hampel filter (9-step centered median/MAD window, historical grid only, never touches forecast horizon) + negative kWh",
+            "repair": "Gaps <= 1 h linearly interpolated; longer gaps filled with trailing 7-day same-slot median",
+        },
+        "fleet": fleet,
+        "cohortTotals": totals,
+        "perFeeder": quality,
+    }
+    eval_report = {
+        "modelVersion": MODEL_VERSION,
+        "generatedAt": generated_at,
+        "evaluationLabel": "validation_backtest_aug_2026_not_official_test",
+        "splitProtocol": OFFICIAL_SPLIT_PROTOCOL,
+        "validationWindow": splits_meta["test"],
+        "overall": overall,
+        "baselines": baselines,
+        "horizonMetrics": per_horizon,
+        "perFeeder": [
+            {
+                "id": fd["id"],
+                "district": fd["district"],
+                "division": fd["division"],
+                "type": fd["type"],
+                "capacityMw": fd["capacityMw"],
+                **fd["metrics"],
+            }
+            for fd in export_feeders
+        ],
+        "featureImportance": feature_importance,
+    }
+    for d in (artifact_dir, report_dir):
+        atomic_write_json(d / "run_config.json", run_config)
+        atomic_write_json(d / "data_quality_report.json", dq_report)
+        atomic_write_json(d / "eval_report.json", eval_report)
+
     export = {
         "meta": {
             "source": "real",
+            "dataMode": args.data_mode,
+            "modelVersion": MODEL_VERSION,
+            "evaluationLabel": "August 2026 validation / backtest (October 2026 official test targets withheld)",
+            "officialTestStatus": "withheld_targets_oct_2026",
+            "generatedAt": generated_at,
+            "dataAsOf": last_obs.isoformat(),
+            "timezone": TIMEZONE,
+            "units": UNITS,
             "datasetName": "TPCODL 11 kV Feeder Load Survey (Statement 1)",
             "now": now.isoformat(),
             "intervalMinutes": 15,
@@ -862,18 +1192,17 @@ def main() -> None:
             "model": "LightGBM (L1 objective, direct day-ahead, zero-leakage lags)",
             "trees": int(model.best_iteration_),
             "params": best_params,
+            "featureCount": len(FEATURES),
             "cohortSize": len(export_feeders),
-            "splits": {
-                "train": {"from": train["timestamp"].min().isoformat(), "to": train["timestamp"].max().isoformat(), "rows": int(len(train))},
-                "tune": {"from": tune["timestamp"].min().isoformat(), "to": tune["timestamp"].max().isoformat(), "rows": int(len(tune))},
-                "calibration": {"from": cal["timestamp"].min().isoformat(), "to": cal["timestamp"].max().isoformat(), "rows": int(len(cal))},
-                "test": {"from": test["timestamp"].min().isoformat(), "to": test["timestamp"].max().isoformat(), "rows": int(len(test))},
-            },
+            "splits": splits_meta,
             "holidays": ODISHA_HOLIDAYS,
+            "packageVersions": pkg_versions,
         },
         "fleet": fleet,
         "overall": {
             **overall,
+            "baselines": baselines,
+            "horizonMetrics": per_horizon,
             "featureImportance": feature_importance,
             "quality": totals,
             "anomalyDetection": None,
@@ -882,18 +1211,24 @@ def main() -> None:
     }
 
     out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(export, separators=(",", ":")))
+    atomic_write_json(out, export, compact=True)
 
     print(f"\n=== REAL TPCODL EVALUATION (Aug 2026, {len(export_feeders)} feeders) ===")
-    print(f"best params: {best_params}, trees: {model.best_iteration_}")
+    print(f"model version: {MODEL_VERSION} | best params: {best_params}, trees: {model.best_iteration_}")
     print(f"TEST  LightGBM MAE {overall['model']['mae']:.3f} MW | baseline MAE {overall['baseline']['mae']:.3f} MW | improvement {overall['maeImprovementPct']}%")
-    print(f"      RMSE {overall['model']['rmse']:.3f} vs {overall['baseline']['rmse']:.3f} | MAPE {overall['model']['mape']:.2f}% vs {overall['baseline']['mape']:.2f}%")
-    print(f"      90% conformal interval coverage on Aug 2026: {overall['intervalCoveragePct']}%")
+    print(f"      RMSE {overall['model']['rmse']:.3f} vs {overall['baseline']['rmse']:.3f} | MAPE {overall['model']['mape']:.2f}% vs {overall['baseline']['mape']:.2f}% | WAPE {overall['model']['wape']:.2f}% | Bias {overall['model']['biasMw']:+.3f} MW | Peak MAE {overall['peakMaeMw']:.3f} MW")
+    print(f"      90% conformal interval coverage on Aug 2026: {overall['intervalCoveragePct']}% (mean half-width +/-{overall['intervalHalfWidthMw']:.2f} MW)")
+    print("Baselines:")
+    for b in baselines:
+        print(f"  {b['label']:<36} MAE {b['mae']:.3f} MW | RMSE {b['rmse']:.3f} | WAPE {b['wape']:5.2f}% | PeakMAE {b['peakMaeMw']:.3f} | Bias {b['biasMw']:+.3f}")
+    print("By horizon:")
+    for h in per_horizon:
+        print(f"  {h['window']:<24} MAE {h['mae']:.3f} (base {h['baselineMae']:.3f}, {h['maeImprovementPct']:+5.1f}%) | Cov {h['intervalCoveragePct']:4.1f}% | +/-{h['intervalHalfWidthMw']:.2f} MW")
     print(f"cohort quality: {totals}")
     for fd in export_feeders:
         peak = max(fd["forecast"]["meanMw"])
         print(f"  {fd['id']} {fd['district']:<9} {fd['division']:<7} cap {fd['capacityMw']:>4.1f} peak {peak:>4.2f} ({peak/fd['capacityMw']*100:5.1f}%) MAE {fd['metrics']['model']['mae']:.3f} vs {fd['metrics']['baseline']['mae']:.3f} ({fd['metrics']['maeImprovementPct']:+5.1f}%) cov {fd['metrics']['intervalCoveragePct']:4.1f}% [{fd['type']}]")
+    print(f"saved bundle: {model_bundle_path} ({model_bundle_path.stat().st_size / 1024:.0f} KB)")
     print(f"wrote {out} ({out.stat().st_size / 1024:.0f} KB)")
 
 

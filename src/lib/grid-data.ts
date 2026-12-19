@@ -1,10 +1,114 @@
+import { z } from "zod";
+
 import raw from "@/data/gridpulse.json";
 
 /** Output of ml/pipeline.py. Regenerate it by running the pipeline; do not edit by hand. */
+const ErrorMetricsSchema = z.object({
+  mae: z.number(),
+  rmse: z.number(),
+  mape: z.number(),
+  wape: z.number().optional(),
+  biasMw: z.number().optional(),
+});
+
+const EvalSummarySchema = z.object({
+  model: ErrorMetricsSchema,
+  baseline: ErrorMetricsSchema,
+  maeImprovementPct: z.number(),
+  rmseImprovementPct: z.number(),
+  intervalCoveragePct: z.number(),
+  intervalHalfWidthMw: z.number(),
+  peakMaeMw: z.number().optional(),
+  baselinePeakMaeMw: z.number().optional(),
+});
+
+const BaselineRowSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  mae: z.number(),
+  rmse: z.number(),
+  mape: z.number(),
+  wape: z.number(),
+  biasMw: z.number(),
+  peakMaeMw: z.number(),
+  maeVsLightgbmPct: z.number(),
+});
+
+const HorizonMetricRowSchema = z.object({
+  window: z.string(),
+  steps: z.string(),
+  mae: z.number(),
+  rmse: z.number(),
+  wape: z.number(),
+  biasMw: z.number(),
+  baselineMae: z.number(),
+  maeImprovementPct: z.number(),
+  intervalCoveragePct: z.number(),
+  intervalHalfWidthMw: z.number(),
+});
+
+const SplitInfoSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  rows: z.number(),
+});
+
+const GridDataSchema = z.object({
+  meta: z.object({
+    source: z.string(),
+    dataMode: z.enum(["replay", "live", "simulated", "stale"]).optional(),
+    modelVersion: z.string().optional(),
+    evaluationLabel: z.string().optional(),
+    officialTestStatus: z.string().optional(),
+    generatedAt: z.string().optional(),
+    dataAsOf: z.string().optional(),
+    timezone: z.string().optional(),
+    units: z.string().optional(),
+    datasetName: z.string().optional(),
+    now: z.string(),
+    intervalMinutes: z.number(),
+    horizonSteps: z.number(),
+    dataStart: z.string(),
+    dataEnd: z.string(),
+    coverageTargetPct: z.number(),
+    hasWeather: z.boolean().optional(),
+    cohortSize: z.number().optional(),
+    featureCount: z.number().optional(),
+    model: z.string(),
+    trees: z.number(),
+    splits: z.object({
+      train: SplitInfoSchema,
+      tune: SplitInfoSchema,
+      calibration: SplitInfoSchema,
+      test: SplitInfoSchema,
+    }),
+    holidays: z.array(z.object({ date: z.string(), name: z.string() })),
+  }),
+  overall: EvalSummarySchema.extend({
+    baselines: z.array(BaselineRowSchema).optional(),
+    horizonMetrics: z.array(HorizonMetricRowSchema).optional(),
+    featureImportance: z.array(z.object({ feature: z.string(), gainPct: z.number() })),
+  }),
+  feeders: z.array(
+    z.object({
+      id: z.string(),
+      capacityMw: z.number().positive(),
+      forecast: z.object({
+        start: z.string(),
+        meanMw: z.array(z.number()),
+        lowerMw: z.array(z.number()),
+        upperMw: z.array(z.number()),
+      }),
+    }),
+  ),
+});
+
 export interface ErrorMetrics {
   mae: number;
   rmse: number;
   mape: number;
+  wape?: number;
+  biasMw?: number;
 }
 
 export interface EvalSummary {
@@ -12,6 +116,33 @@ export interface EvalSummary {
   baseline: ErrorMetrics;
   maeImprovementPct: number;
   rmseImprovementPct: number;
+  intervalCoveragePct: number;
+  intervalHalfWidthMw: number;
+  peakMaeMw?: number;
+  baselinePeakMaeMw?: number;
+}
+
+export interface BaselineRow {
+  key: string;
+  label: string;
+  mae: number;
+  rmse: number;
+  mape: number;
+  wape: number;
+  biasMw: number;
+  peakMaeMw: number;
+  maeVsLightgbmPct: number;
+}
+
+export interface HorizonMetricRow {
+  window: string;
+  steps: string;
+  mae: number;
+  rmse: number;
+  wape: number;
+  biasMw: number;
+  baselineMae: number;
+  maeImprovementPct: number;
   intervalCoveragePct: number;
   intervalHalfWidthMw: number;
 }
@@ -128,6 +259,14 @@ export interface SplitInfo {
 export interface GridData {
   meta: {
     source: string;
+    dataMode?: "replay" | "live" | "simulated" | "stale";
+    modelVersion?: string;
+    evaluationLabel?: string;
+    officialTestStatus?: string;
+    generatedAt?: string;
+    dataAsOf?: string;
+    timezone?: string;
+    units?: string;
     datasetName?: string;
     now: string;
     intervalMinutes: number;
@@ -137,6 +276,7 @@ export interface GridData {
     coverageTargetPct: number;
     hasWeather?: boolean;
     cohortSize?: number;
+    featureCount?: number;
     model: string;
     trees: number;
     splits: { train: SplitInfo; tune: SplitInfo; calibration: SplitInfo; test: SplitInfo };
@@ -144,12 +284,17 @@ export interface GridData {
   };
   fleet?: FleetSummary;
   overall: EvalSummary & {
+    baselines?: BaselineRow[];
+    horizonMetrics?: HorizonMetricRow[];
     featureImportance: { feature: string; gainPct: number }[];
     quality: QualityReport;
     anomalyDetection: { precision: number; recall: number; injected: number } | null;
   };
   feeders: Feeder[];
 }
+
+// Validate shared JSON contract before rendering so malformed exports fail fast.
+GridDataSchema.parse(raw);
 
 export const grid: GridData = raw as GridData;
 

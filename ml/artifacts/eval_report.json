@@ -1,0 +1,1011 @@
+{
+  "modelVersion": "tpcodl-final-v1",
+  "generatedAt": "2026-12-19T08:44:45+00:00",
+  "evaluationLabel": "validation_backtest_aug_2026_not_official_test",
+  "splitProtocol": {
+    "officialTrainFolder": "train/feeder_load_survey (Sep 2025 boundary + Oct 2025 - Jul 2026)",
+    "officialValFolder": "val/feeder_load_survey (Aug - Sep 2026; Sep 2026 has a documented missing batch)",
+    "officialTestFolder": "test/feeder_load_survey/2026-10.parquet (Oct 2026; targets withheld by organisers)",
+    "internalChronologicalSplits": {
+      "train": "2025-10-15 to 2026-05-31 (fit model, inside official train/)",
+      "tune": "2026-06-01 to 2026-06-30 (early stopping & hyperparameter selection, inside official train/)",
+      "calibration": "2026-07-01 to 2026-07-31 (split-conformal 90% interval calibration, inside official train/)",
+      "validation": "2026-08-01 to 2026-08-31 (August 2026 validation/backtest, inside official val/ \u2014 NOT final official test)"
+    },
+    "officialTestUsedInTraining": false,
+    "officialTestStatus": "withheld_targets_oct_2026"
+  },
+  "validationWindow": {
+    "from": "2026-08-01T00:00:00",
+    "to": "2026-08-31T23:45:00",
+    "rows": 74400
+  },
+  "overall": {
+    "model": {
+      "mae": 0.141,
+      "rmse": 0.26,
+      "mape": 14.336,
+      "wape": 13.198,
+      "biasMw": -0.009
+    },
+    "baseline": {
+      "mae": 0.159,
+      "rmse": 0.285,
+      "mape": 15.686,
+      "wape": 14.871,
+      "biasMw": -0.011
+    },
+    "maeImprovementPct": 11.2,
+    "rmseImprovementPct": 8.7,
+    "intervalCoveragePct": 94.3,
+    "intervalHalfWidthMw": 0.39,
+    "peakMaeMw": 0.169,
+    "baselinePeakMaeMw": 0.193
+  },
+  "baselines": [
+    {
+      "key": "lightgbm",
+      "label": "LightGBM (direct 24h)",
+      "mae": 0.141,
+      "rmse": 0.26,
+      "mape": 14.34,
+      "wape": 13.2,
+      "biasMw": -0.009,
+      "peakMaeMw": 0.169,
+      "maeVsLightgbmPct": 0.0
+    },
+    {
+      "key": "historical_4w",
+      "label": "4-week same-weekday avg",
+      "mae": 0.159,
+      "rmse": 0.285,
+      "mape": 15.69,
+      "wape": 14.87,
+      "biasMw": -0.011,
+      "peakMaeMw": 0.193,
+      "maeVsLightgbmPct": 12.7
+    },
+    {
+      "key": "seasonal_naive_7d",
+      "label": "Previous-week naive (lag 7d)",
+      "mae": 0.206,
+      "rmse": 0.379,
+      "mape": 19.49,
+      "wape": 19.29,
+      "biasMw": -0.017,
+      "peakMaeMw": 0.248,
+      "maeVsLightgbmPct": 46.1
+    },
+    {
+      "key": "seasonal_naive_1d",
+      "label": "Previous-day naive (lag 1d)",
+      "mae": 0.156,
+      "rmse": 0.309,
+      "mape": 17.01,
+      "wape": 14.61,
+      "biasMw": 0.007,
+      "peakMaeMw": 0.164,
+      "maeVsLightgbmPct": 10.7
+    },
+    {
+      "key": "persistence",
+      "label": "Midnight persistence (prev. 23:45)",
+      "mae": 0.281,
+      "rmse": 0.421,
+      "mape": 28.03,
+      "wape": 26.35,
+      "biasMw": 0.112,
+      "peakMaeMw": 0.331,
+      "maeVsLightgbmPct": 99.6
+    }
+  ],
+  "horizonMetrics": [
+    {
+      "window": "15m \u2013 1h (steps 1\u20134)",
+      "steps": "1-4",
+      "mae": 0.128,
+      "rmse": 0.208,
+      "wape": 11.57,
+      "biasMw": -0.032,
+      "baselineMae": 0.145,
+      "maeImprovementPct": 11.4,
+      "intervalCoveragePct": 94.8,
+      "intervalHalfWidthMw": 0.39
+    },
+    {
+      "window": "1h \u2013 6h (steps 5\u201324)",
+      "steps": "5-24",
+      "mae": 0.108,
+      "rmse": 0.185,
+      "wape": 11.17,
+      "biasMw": -0.024,
+      "baselineMae": 0.12,
+      "maeImprovementPct": 10.4,
+      "intervalCoveragePct": 97.6,
+      "intervalHalfWidthMw": 0.39
+    },
+    {
+      "window": "6h \u2013 12h (steps 25\u201348)",
+      "steps": "25-48",
+      "mae": 0.133,
+      "rmse": 0.265,
+      "wape": 13.56,
+      "biasMw": 0.0,
+      "baselineMae": 0.147,
+      "maeImprovementPct": 9.6,
+      "intervalCoveragePct": 94.8,
+      "intervalHalfWidthMw": 0.39
+    },
+    {
+      "window": "12h \u2013 24h (steps 49\u201396)",
+      "steps": "49-96",
+      "mae": 0.16,
+      "rmse": 0.287,
+      "wape": 13.88,
+      "biasMw": -0.005,
+      "baselineMae": 0.182,
+      "maeImprovementPct": 12.1,
+      "intervalCoveragePct": 92.6,
+      "intervalHalfWidthMw": 0.39
+    }
+  ],
+  "perFeeder": [
+    {
+      "id": "XX016203",
+      "district": "BBSR-01",
+      "division": "BCDD-01",
+      "type": "commercial",
+      "capacityMw": 1.9,
+      "model": {
+        "mae": 0.101,
+        "rmse": 0.129,
+        "mape": 9.277,
+        "wape": 9.43,
+        "biasMw": -0.028
+      },
+      "baseline": {
+        "mae": 0.095,
+        "rmse": 0.125,
+        "mape": 8.738,
+        "wape": 8.863,
+        "biasMw": -0.029
+      },
+      "maeImprovementPct": -6.4,
+      "rmseImprovementPct": -2.9,
+      "intervalCoveragePct": 95.7,
+      "intervalHalfWidthMw": 0.27,
+      "peakMaeMw": 0.148,
+      "baselinePeakMaeMw": 0.155
+    },
+    {
+      "id": "XX001201",
+      "district": "BBSR-01",
+      "division": "BCDD-02",
+      "type": "mixed",
+      "capacityMw": 3.5,
+      "model": {
+        "mae": 0.215,
+        "rmse": 0.301,
+        "mape": 11.56,
+        "wape": 10.634,
+        "biasMw": -0.034
+      },
+      "baseline": {
+        "mae": 0.217,
+        "rmse": 0.313,
+        "mape": 11.653,
+        "wape": 10.708,
+        "biasMw": -0.0
+      },
+      "maeImprovementPct": 0.7,
+      "rmseImprovementPct": 3.7,
+      "intervalCoveragePct": 94.0,
+      "intervalHalfWidthMw": 0.57,
+      "peakMaeMw": 0.259,
+      "baselinePeakMaeMw": 0.278
+    },
+    {
+      "id": "XX009203",
+      "district": "BBSR-01",
+      "division": "BCDD-02",
+      "type": "mixed",
+      "capacityMw": 1.5,
+      "model": {
+        "mae": 0.165,
+        "rmse": 0.213,
+        "mape": 17.658,
+        "wape": 17.865,
+        "biasMw": -0.017
+      },
+      "baseline": {
+        "mae": 0.167,
+        "rmse": 0.215,
+        "mape": 18.2,
+        "wape": 18.12,
+        "biasMw": -0.005
+      },
+      "maeImprovementPct": 1.4,
+      "rmseImprovementPct": 1.2,
+      "intervalCoveragePct": 97.2,
+      "intervalHalfWidthMw": 0.44,
+      "peakMaeMw": 0.113,
+      "baselinePeakMaeMw": 0.071
+    },
+    {
+      "id": "XX019203",
+      "district": "BBSR-01",
+      "division": "BED",
+      "type": "mixed",
+      "capacityMw": 0.5,
+      "model": {
+        "mae": 0.033,
+        "rmse": 0.042,
+        "mape": 9.983,
+        "wape": 10.092,
+        "biasMw": -0.008
+      },
+      "baseline": {
+        "mae": 0.031,
+        "rmse": 0.041,
+        "mape": 9.526,
+        "wape": 9.526,
+        "biasMw": -0.003
+      },
+      "maeImprovementPct": -5.9,
+      "rmseImprovementPct": -1.4,
+      "intervalCoveragePct": 97.0,
+      "intervalHalfWidthMw": 0.09,
+      "peakMaeMw": 0.044,
+      "baselinePeakMaeMw": 0.048
+    },
+    {
+      "id": "XX028202",
+      "district": "BBSR-01",
+      "division": "NED",
+      "type": "industrial",
+      "capacityMw": 2.0,
+      "model": {
+        "mae": 0.151,
+        "rmse": 0.242,
+        "mape": 11.902,
+        "wape": 11.484,
+        "biasMw": -0.01
+      },
+      "baseline": {
+        "mae": 0.165,
+        "rmse": 0.259,
+        "mape": 12.816,
+        "wape": 12.558,
+        "biasMw": -0.029
+      },
+      "maeImprovementPct": 8.6,
+      "rmseImprovementPct": 6.4,
+      "intervalCoveragePct": 92.5,
+      "intervalHalfWidthMw": 0.39,
+      "peakMaeMw": 0.117,
+      "baselinePeakMaeMw": 0.136
+    },
+    {
+      "id": "XX075204",
+      "district": "BBSR-02",
+      "division": "BAED",
+      "type": "mixed",
+      "capacityMw": 0.9,
+      "model": {
+        "mae": 0.059,
+        "rmse": 0.084,
+        "mape": 12.968,
+        "wape": 11.151,
+        "biasMw": -0.003
+      },
+      "baseline": {
+        "mae": 0.062,
+        "rmse": 0.088,
+        "mape": 13.261,
+        "wape": 11.699,
+        "biasMw": -0.003
+      },
+      "maeImprovementPct": 4.7,
+      "rmseImprovementPct": 5.1,
+      "intervalCoveragePct": 92.8,
+      "intervalHalfWidthMw": 0.14,
+      "peakMaeMw": 0.059,
+      "baselinePeakMaeMw": 0.066
+    },
+    {
+      "id": "XX043205",
+      "district": "BBSR-02",
+      "division": "KHD",
+      "type": "residential",
+      "capacityMw": 0.8,
+      "model": {
+        "mae": 0.055,
+        "rmse": 0.092,
+        "mape": 10.791,
+        "wape": 10.43,
+        "biasMw": -0.004
+      },
+      "baseline": {
+        "mae": 0.061,
+        "rmse": 0.097,
+        "mape": 11.736,
+        "wape": 11.684,
+        "biasMw": -0.016
+      },
+      "maeImprovementPct": 10.7,
+      "rmseImprovementPct": 5.6,
+      "intervalCoveragePct": 98.5,
+      "intervalHalfWidthMw": 0.35,
+      "peakMaeMw": 0.051,
+      "baselinePeakMaeMw": 0.051
+    },
+    {
+      "id": "XX058203",
+      "district": "BBSR-02",
+      "division": "NYD",
+      "type": "mixed",
+      "capacityMw": 1.8,
+      "model": {
+        "mae": 0.116,
+        "rmse": 0.189,
+        "mape": 9.693,
+        "wape": 10.681,
+        "biasMw": -0.013
+      },
+      "baseline": {
+        "mae": 0.118,
+        "rmse": 0.195,
+        "mape": 9.836,
+        "wape": 10.874,
+        "biasMw": -0.001
+      },
+      "maeImprovementPct": 1.8,
+      "rmseImprovementPct": 3.1,
+      "intervalCoveragePct": 95.7,
+      "intervalHalfWidthMw": 0.31,
+      "peakMaeMw": 0.232,
+      "baselinePeakMaeMw": 0.233
+    },
+    {
+      "id": "XX067201",
+      "district": "BBSR-02",
+      "division": "PED",
+      "type": "residential",
+      "capacityMw": 1.2,
+      "model": {
+        "mae": 0.068,
+        "rmse": 0.091,
+        "mape": 10.137,
+        "wape": 10.16,
+        "biasMw": -0.011
+      },
+      "baseline": {
+        "mae": 0.07,
+        "rmse": 0.095,
+        "mape": 10.279,
+        "wape": 10.458,
+        "biasMw": -0.012
+      },
+      "maeImprovementPct": 2.8,
+      "rmseImprovementPct": 5.1,
+      "intervalCoveragePct": 95.1,
+      "intervalHalfWidthMw": 0.18,
+      "peakMaeMw": 0.107,
+      "baselinePeakMaeMw": 0.124
+    },
+    {
+      "id": "XX070201",
+      "district": "BBSR-02",
+      "division": "PED",
+      "type": "residential",
+      "capacityMw": 3.6,
+      "model": {
+        "mae": 0.197,
+        "rmse": 0.27,
+        "mape": 10.253,
+        "wape": 10.092,
+        "biasMw": -0.038
+      },
+      "baseline": {
+        "mae": 0.189,
+        "rmse": 0.266,
+        "mape": 9.933,
+        "wape": 9.658,
+        "biasMw": 0.013
+      },
+      "maeImprovementPct": -4.5,
+      "rmseImprovementPct": -1.5,
+      "intervalCoveragePct": 92.9,
+      "intervalHalfWidthMw": 0.47,
+      "peakMaeMw": 0.271,
+      "baselinePeakMaeMw": 0.312
+    },
+    {
+      "id": "XX117201",
+      "district": "CUTTACK",
+      "division": "AED",
+      "type": "mixed",
+      "capacityMw": 0.8,
+      "model": {
+        "mae": 0.057,
+        "rmse": 0.09,
+        "mape": 10.083,
+        "wape": 10.765,
+        "biasMw": -0.009
+      },
+      "baseline": {
+        "mae": 0.062,
+        "rmse": 0.099,
+        "mape": 11.091,
+        "wape": 11.793,
+        "biasMw": -0.008
+      },
+      "maeImprovementPct": 8.7,
+      "rmseImprovementPct": 9.4,
+      "intervalCoveragePct": 94.3,
+      "intervalHalfWidthMw": 0.14,
+      "peakMaeMw": 0.059,
+      "baselinePeakMaeMw": 0.061
+    },
+    {
+      "id": "XX083203",
+      "district": "CUTTACK",
+      "division": "CDD-1",
+      "type": "commercial",
+      "capacityMw": 2.4,
+      "model": {
+        "mae": 0.099,
+        "rmse": 0.18,
+        "mape": 9.824,
+        "wape": 10.961,
+        "biasMw": -0.043
+      },
+      "baseline": {
+        "mae": 0.105,
+        "rmse": 0.179,
+        "mape": 10.631,
+        "wape": 11.602,
+        "biasMw": -0.03
+      },
+      "maeImprovementPct": 5.5,
+      "rmseImprovementPct": -0.2,
+      "intervalCoveragePct": 95.6,
+      "intervalHalfWidthMw": 0.27,
+      "peakMaeMw": 0.192,
+      "baselinePeakMaeMw": 0.199
+    },
+    {
+      "id": "XX088203",
+      "district": "CUTTACK",
+      "division": "CDD-2",
+      "type": "commercial",
+      "capacityMw": 1.7,
+      "model": {
+        "mae": 0.161,
+        "rmse": 0.227,
+        "mape": 40.701,
+        "wape": 23.093,
+        "biasMw": 0.032
+      },
+      "baseline": {
+        "mae": 0.168,
+        "rmse": 0.247,
+        "mape": 36.704,
+        "wape": 24.193,
+        "biasMw": 0.015
+      },
+      "maeImprovementPct": 4.5,
+      "rmseImprovementPct": 8.2,
+      "intervalCoveragePct": 89.2,
+      "intervalHalfWidthMw": 0.36,
+      "peakMaeMw": 0.222,
+      "baselinePeakMaeMw": 0.26
+    },
+    {
+      "id": "XX102203",
+      "district": "CUTTACK",
+      "division": "CED",
+      "type": "residential",
+      "capacityMw": 2.4,
+      "model": {
+        "mae": 0.182,
+        "rmse": 0.292,
+        "mape": 13.459,
+        "wape": 13.094,
+        "biasMw": -0.01
+      },
+      "baseline": {
+        "mae": 0.194,
+        "rmse": 0.304,
+        "mape": 14.236,
+        "wape": 13.978,
+        "biasMw": -0.036
+      },
+      "maeImprovementPct": 6.3,
+      "rmseImprovementPct": 4.0,
+      "intervalCoveragePct": 93.1,
+      "intervalHalfWidthMw": 0.41,
+      "peakMaeMw": 0.215,
+      "baselinePeakMaeMw": 0.242
+    },
+    {
+      "id": "XX098202",
+      "district": "CUTTACK",
+      "division": "SED",
+      "type": "industrial",
+      "capacityMw": 4.0,
+      "model": {
+        "mae": 0.309,
+        "rmse": 0.485,
+        "mape": 14.739,
+        "wape": 12.702,
+        "biasMw": -0.024
+      },
+      "baseline": {
+        "mae": 0.362,
+        "rmse": 0.528,
+        "mape": 16.671,
+        "wape": 14.867,
+        "biasMw": -0.047
+      },
+      "maeImprovementPct": 14.6,
+      "rmseImprovementPct": 8.3,
+      "intervalCoveragePct": 93.4,
+      "intervalHalfWidthMw": 0.88,
+      "peakMaeMw": 0.321,
+      "baselinePeakMaeMw": 0.418
+    },
+    {
+      "id": "XX187201",
+      "district": "DHENKANAL",
+      "division": "ANED",
+      "type": "mixed",
+      "capacityMw": 5.1,
+      "model": {
+        "mae": 0.507,
+        "rmse": 0.761,
+        "mape": 32.212,
+        "wape": 24.512,
+        "biasMw": 0.084
+      },
+      "baseline": {
+        "mae": 0.689,
+        "rmse": 0.881,
+        "mape": 45.122,
+        "wape": 33.278,
+        "biasMw": 0.094
+      },
+      "maeImprovementPct": 26.3,
+      "rmseImprovementPct": 13.6,
+      "intervalCoveragePct": 93.0,
+      "intervalHalfWidthMw": 1.6,
+      "peakMaeMw": 0.648,
+      "baselinePeakMaeMw": 0.884
+    },
+    {
+      "id": "XX227201",
+      "district": "DHENKANAL",
+      "division": "ANED",
+      "type": "residential",
+      "capacityMw": 2.0,
+      "model": {
+        "mae": 0.149,
+        "rmse": 0.233,
+        "mape": 15.038,
+        "wape": 12.83,
+        "biasMw": 0.024
+      },
+      "baseline": {
+        "mae": 0.173,
+        "rmse": 0.248,
+        "mape": 16.838,
+        "wape": 14.928,
+        "biasMw": 0.005
+      },
+      "maeImprovementPct": 14.1,
+      "rmseImprovementPct": 6.0,
+      "intervalCoveragePct": 96.5,
+      "intervalHalfWidthMw": 0.52,
+      "peakMaeMw": 0.173,
+      "baselinePeakMaeMw": 0.188
+    },
+    {
+      "id": "XX124204",
+      "district": "DHENKANAL",
+      "division": "DED",
+      "type": "mixed",
+      "capacityMw": 0.9,
+      "model": {
+        "mae": 0.064,
+        "rmse": 0.103,
+        "mape": 13.107,
+        "wape": 11.302,
+        "biasMw": -0.001
+      },
+      "baseline": {
+        "mae": 0.083,
+        "rmse": 0.119,
+        "mape": 16.218,
+        "wape": 14.581,
+        "biasMw": -0.012
+      },
+      "maeImprovementPct": 22.5,
+      "rmseImprovementPct": 13.7,
+      "intervalCoveragePct": 96.7,
+      "intervalHalfWidthMw": 0.27,
+      "peakMaeMw": 0.05,
+      "baselinePeakMaeMw": 0.058
+    },
+    {
+      "id": "XX129206",
+      "district": "DHENKANAL",
+      "division": "DED",
+      "type": "mixed",
+      "capacityMw": 2.3,
+      "model": {
+        "mae": 0.141,
+        "rmse": 0.198,
+        "mape": 12.507,
+        "wape": 9.903,
+        "biasMw": -0.023
+      },
+      "baseline": {
+        "mae": 0.16,
+        "rmse": 0.222,
+        "mape": 14.051,
+        "wape": 11.204,
+        "biasMw": -0.011
+      },
+      "maeImprovementPct": 11.6,
+      "rmseImprovementPct": 10.6,
+      "intervalCoveragePct": 93.8,
+      "intervalHalfWidthMw": 0.36,
+      "peakMaeMw": 0.148,
+      "baselinePeakMaeMw": 0.182
+    },
+    {
+      "id": "XX142201",
+      "district": "DHENKANAL",
+      "division": "TED",
+      "type": "mixed",
+      "capacityMw": 1.4,
+      "model": {
+        "mae": 0.136,
+        "rmse": 0.214,
+        "mape": 16.168,
+        "wape": 16.47,
+        "biasMw": 0.005
+      },
+      "baseline": {
+        "mae": 0.15,
+        "rmse": 0.221,
+        "mape": 17.955,
+        "wape": 18.107,
+        "biasMw": -0.016
+      },
+      "maeImprovementPct": 9.0,
+      "rmseImprovementPct": 3.2,
+      "intervalCoveragePct": 93.4,
+      "intervalHalfWidthMw": 0.34,
+      "peakMaeMw": 0.146,
+      "baselinePeakMaeMw": 0.138
+    },
+    {
+      "id": "XX170202",
+      "district": "PARADEEP",
+      "division": "JED",
+      "type": "residential",
+      "capacityMw": 0.8,
+      "model": {
+        "mae": 0.051,
+        "rmse": 0.071,
+        "mape": 10.814,
+        "wape": 10.331,
+        "biasMw": -0.021
+      },
+      "baseline": {
+        "mae": 0.067,
+        "rmse": 0.094,
+        "mape": 14.079,
+        "wape": 13.597,
+        "biasMw": -0.019
+      },
+      "maeImprovementPct": 24.0,
+      "rmseImprovementPct": 24.5,
+      "intervalCoveragePct": 96.2,
+      "intervalHalfWidthMw": 0.17,
+      "peakMaeMw": 0.058,
+      "baselinePeakMaeMw": 0.077
+    },
+    {
+      "id": "XX158203",
+      "district": "PARADEEP",
+      "division": "KED-01",
+      "type": "residential",
+      "capacityMw": 3.2,
+      "model": {
+        "mae": 0.221,
+        "rmse": 0.371,
+        "mape": 15.758,
+        "wape": 13.709,
+        "biasMw": -0.02
+      },
+      "baseline": {
+        "mae": 0.262,
+        "rmse": 0.395,
+        "mape": 18.142,
+        "wape": 16.236,
+        "biasMw": -0.066
+      },
+      "maeImprovementPct": 15.6,
+      "rmseImprovementPct": 6.2,
+      "intervalCoveragePct": 92.7,
+      "intervalHalfWidthMw": 0.51,
+      "peakMaeMw": 0.266,
+      "baselinePeakMaeMw": 0.311
+    },
+    {
+      "id": "XX160204",
+      "district": "PARADEEP",
+      "division": "KED-01",
+      "type": "industrial",
+      "capacityMw": 1.3,
+      "model": {
+        "mae": 0.123,
+        "rmse": 0.182,
+        "mape": 16.77,
+        "wape": 16.704,
+        "biasMw": -0.003
+      },
+      "baseline": {
+        "mae": 0.144,
+        "rmse": 0.201,
+        "mape": 19.591,
+        "wape": 19.542,
+        "biasMw": -0.022
+      },
+      "maeImprovementPct": 14.5,
+      "rmseImprovementPct": 9.3,
+      "intervalCoveragePct": 93.8,
+      "intervalHalfWidthMw": 0.32,
+      "peakMaeMw": 0.102,
+      "baselinePeakMaeMw": 0.087
+    },
+    {
+      "id": "XX168202",
+      "district": "PARADEEP",
+      "division": "KED-02",
+      "type": "residential",
+      "capacityMw": 1.0,
+      "model": {
+        "mae": 0.062,
+        "rmse": 0.089,
+        "mape": 11.412,
+        "wape": 10.748,
+        "biasMw": -0.02
+      },
+      "baseline": {
+        "mae": 0.067,
+        "rmse": 0.094,
+        "mape": 12.352,
+        "wape": 11.497,
+        "biasMw": -0.018
+      },
+      "maeImprovementPct": 6.5,
+      "rmseImprovementPct": 4.5,
+      "intervalCoveragePct": 92.5,
+      "intervalHalfWidthMw": 0.14,
+      "peakMaeMw": 0.083,
+      "baselinePeakMaeMw": 0.101
+    },
+    {
+      "id": "XX226203",
+      "district": "PARADEEP",
+      "division": "PDP",
+      "type": "residential",
+      "capacityMw": 1.6,
+      "model": {
+        "mae": 0.101,
+        "rmse": 0.15,
+        "mape": 11.818,
+        "wape": 11.845,
+        "biasMw": -0.02
+      },
+      "baseline": {
+        "mae": 0.11,
+        "rmse": 0.164,
+        "mape": 12.896,
+        "wape": 12.899,
+        "biasMw": -0.028
+      },
+      "maeImprovementPct": 8.2,
+      "rmseImprovementPct": 8.6,
+      "intervalCoveragePct": 91.5,
+      "intervalHalfWidthMw": 0.23,
+      "peakMaeMw": 0.146,
+      "baselinePeakMaeMw": 0.152
+    }
+  ],
+  "featureImportance": [
+    {
+      "feature": "Yesterday vs. weekly pattern",
+      "gainPct": 29.2
+    },
+    {
+      "feature": "Season (sin)",
+      "gainPct": 14.2
+    },
+    {
+      "feature": "Feeder",
+      "gainPct": 11.6
+    },
+    {
+      "feature": "Season (cos)",
+      "gainPct": 9.2
+    },
+    {
+      "feature": "Previous-day level vs. last week",
+      "gainPct": 6.9
+    },
+    {
+      "feature": "2 days ago vs. weekly pattern",
+      "gainPct": 4.7
+    },
+    {
+      "feature": "4-week median vs. weekly pattern",
+      "gainPct": 4.2
+    },
+    {
+      "feature": "Time of day (15-min slot)",
+      "gainPct": 2.9
+    },
+    {
+      "feature": "Day of week",
+      "gainPct": 2.7
+    },
+    {
+      "feature": "Division",
+      "gainPct": 1.6
+    },
+    {
+      "feature": "Last week vs. weekly pattern",
+      "gainPct": 1.4
+    },
+    {
+      "feature": "Month",
+      "gainPct": 1.3
+    },
+    {
+      "feature": "Same-slot spread, last 7 days",
+      "gainPct": 1.3
+    },
+    {
+      "feature": "Yesterday vs. 4-week baseline",
+      "gainPct": 1.0
+    },
+    {
+      "feature": "Odisha holiday / festival",
+      "gainPct": 0.9
+    },
+    {
+      "feature": "Recent vs. 4-week same-slot trend",
+      "gainPct": 0.9
+    },
+    {
+      "feature": "4-week average vs. weekly pattern",
+      "gainPct": 0.9
+    },
+    {
+      "feature": "Yesterday was a holiday",
+      "gainPct": 0.8
+    },
+    {
+      "feature": "Hour",
+      "gainPct": 0.6
+    },
+    {
+      "feature": "Load 1 day ago",
+      "gainPct": 0.4
+    },
+    {
+      "feature": "Last week vs. 4-week baseline",
+      "gainPct": 0.4
+    },
+    {
+      "feature": "Terminal temp vs. last 7 days",
+      "gainPct": 0.4
+    },
+    {
+      "feature": "Peak load, previous day",
+      "gainPct": 0.3
+    },
+    {
+      "feature": "Minimum load, previous day",
+      "gainPct": 0.3
+    },
+    {
+      "feature": "Mean terminal temp, prev. day",
+      "gainPct": 0.3
+    },
+    {
+      "feature": "Weekend",
+      "gainPct": 0.2
+    },
+    {
+      "feature": "Load 2 days ago",
+      "gainPct": 0.2
+    },
+    {
+      "feature": "Load 7 days ago",
+      "gainPct": 0.2
+    },
+    {
+      "feature": "Mean load, previous day",
+      "gainPct": 0.2
+    },
+    {
+      "feature": "Circle",
+      "gainPct": 0.1
+    },
+    {
+      "feature": "Load 3 days ago",
+      "gainPct": 0.1
+    },
+    {
+      "feature": "Same weekday & slot median, 4 weeks",
+      "gainPct": 0.1
+    },
+    {
+      "feature": "Same day last week was a holiday",
+      "gainPct": 0.1
+    },
+    {
+      "feature": "Max terminal temp, prev. day",
+      "gainPct": 0.1
+    },
+    {
+      "feature": "Mean phase voltage 1 day ago",
+      "gainPct": 0.1
+    },
+    {
+      "feature": "Meter MF (CT ratio)",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Feeder scale (log 7-day mean)",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Load 14 days ago",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Same-slot mean, last 7 days",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Same-slot median, last 7 days",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Same-slot recent weighted avg",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Same weekday & slot, last 4 weeks",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Terminal temp 1 day ago",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Power factor 1 day ago",
+      "gainPct": 0.0
+    },
+    {
+      "feature": "Current THD 1 day ago",
+      "gainPct": 0.0
+    }
+  ]
+}

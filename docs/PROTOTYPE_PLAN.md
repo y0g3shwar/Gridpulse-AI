@@ -3,11 +3,16 @@
 AI-powered 15-minute feeder demand forecasting and grid monitoring for DISCOM operators in Odisha.
 
 > **Status of this prototype.** Everything described under "Built" exists in this package and runs.
-> All figures now come from the **real TPCODL 11 kV Feeder Load Survey (Odisha Energy Innovation
-> Hackathon 2027, Statement 1)**: 41,250,313 observed 15-minute intervals across 1,428 active feeders
-> (1,477 in `feeder_master`, 5 circles, 20 divisions, 380 substations), Oct 2025 – Sep 2026.
-> Feeder load profiles (`type`) are inferred from diurnal curves and peak limits (`capacity_mw`) are
-> derived from recent 28-day P99.5 peaks × 1.04 because the source master table omits those fields.
+> All primary figures come from the **official TPCODL 11 kV Feeder Load Survey (Odisha Energy Innovation
+> Hackathon 2027, Statement 1)**: 19 files (381.66 MB), 41,250,313 observed 15-minute intervals across
+> 1,428 active feeders (1,477 in `feeder_master`, 5 circles, 20 divisions, 380 substations), Oct 2025 – Sep 2026.
+> **August 2026 is a validation / backtest period (official `val/` folder), NOT the final official test.**
+> The official October 2026 test file (`test/feeder_load_survey/2026-10.parquet`) has all target columns withheld.
+> Feeder load profiles (`type`) are inferred from diurnal curves and operational limits (`capacityMw`) are
+> estimated from recent 28-day P99.5 peaks × 1.04 because the source master table omits those fields.
+>
+> **Note on earlier synthetic sections:** Legacy sample-data tables later in this document (`ml/generate_data.py`,
+> 8 sample feeders, Apr–Jun 2026) are historical prototype notes only and do not represent TPCODL performance.
 
 ## 1. Goal
 

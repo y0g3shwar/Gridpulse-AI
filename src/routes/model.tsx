@@ -47,10 +47,10 @@ function Model() {
   const topFeatures = overall.featureImportance.slice(0, 12);
   const maxGain = Math.max(...topFeatures.map((f) => f.gainPct));
   const splits = [
-    { name: "Train", info: meta.splits.train },
-    { name: "Tune", info: meta.splits.tune },
-    { name: "Calibrate intervals", info: meta.splits.calibration },
-    { name: "Test (Aug val)", info: meta.splits.test },
+    { name: "Train (official train/)", info: meta.splits.train },
+    { name: "Tune (official train/)", info: meta.splits.tune },
+    { name: "Calibrate (official train/)", info: meta.splits.calibration },
+    { name: "Validation (Aug val/, NOT final test)", info: meta.splits.test },
   ];
   const totalRows = splits.reduce((sum, s) => sum + s.info.rows, 0);
   const tableFeeders = circle === "ALL" ? grid.feeders : grid.feeders.filter((f) => f.district === circle);
@@ -60,11 +60,12 @@ function Model() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold sm:text-3xl">Model performance</h1>
-        <p className="mt-1 text-muted-foreground">
-          {meta.model}, {meta.trees} trees across {grid.feeders.length} real TPCODL 11 kV feeders. Scored on{" "}
-          {splitLabel(meta.splits.test)} (clean validation month covering all 5 circles) against a 4-week same-weekday
-          historical average.
-        </p>
+          <p className="mt-1 text-muted-foreground">
+            {meta.model}, {meta.trees} trees across {grid.feeders.length} real TPCODL 11 kV feeders. Validation/backtest
+            scored on {splitLabel(meta.splits.test)} (official <span className="font-mono">val/</span> month,{" "}
+            <strong className="text-foreground">not</strong> the withheld October 2026 official test set) against a 4-week
+            same-weekday historical average.
+          </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -85,15 +86,93 @@ function Model() {
           label="MAPE"
           value={overall.model.mape.toFixed(1)}
           unit="%"
-          note={`Baseline ${overall.baseline.mape.toFixed(1)}% (>0.05 MW intervals)`}
+          note={
+            overall.model.wape !== undefined
+              ? `WAPE ${overall.model.wape.toFixed(1)}% · Bias ${overall.model.biasMw !== undefined ? `${overall.model.biasMw >= 0 ? "+" : ""}${overall.model.biasMw.toFixed(3)}` : "0.000"} MW`
+              : `Baseline ${overall.baseline.mape.toFixed(1)}% (>0.05 MW intervals)`
+          }
         />
         <Stat
           label="Interval coverage"
           value={overall.intervalCoveragePct.toFixed(1)}
           unit="%"
-          note={`Target ${meta.coverageTargetPct.toFixed(0)}% · actual inside 90% conformal band`}
+          note={`Target ${meta.coverageTargetPct.toFixed(0)}% · ±${overall.intervalHalfWidthMw.toFixed(2)} MW avg half-width`}
         />
       </div>
+
+      {overall.baselines && overall.baselines.length > 0 ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Panel
+            title="Baseline comparison (August 2026)"
+            hint="All models scored on the exact same untouched August 2026 test rows and timestamps."
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[28rem] text-sm">
+                <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+                  <tr>
+                    <th className="pb-2 font-medium">Model / Baseline</th>
+                    <th className="pb-2 text-right font-medium">MAE</th>
+                    <th className="pb-2 text-right font-medium">RMSE</th>
+                    <th className="pb-2 text-right font-medium">WAPE</th>
+                    <th className="pb-2 text-right font-medium">Peak MAE</th>
+                    <th className="pb-2 text-right font-medium">Bias</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y font-mono tabular-nums">
+                  {overall.baselines.map((b) => (
+                    <tr key={b.key} className={b.key === "lightgbm" ? "bg-primary/5 font-medium" : ""}>
+                      <td className="py-2 font-sans">{b.label}</td>
+                      <td className="py-2 text-right">{b.mae.toFixed(3)}</td>
+                      <td className="py-2 text-right text-muted-foreground">{b.rmse.toFixed(3)}</td>
+                      <td className="py-2 text-right text-muted-foreground">{b.wape.toFixed(1)}%</td>
+                      <td className="py-2 text-right text-muted-foreground">{b.peakMaeMw.toFixed(3)}</td>
+                      <td className="py-2 text-right text-muted-foreground">
+                        {b.biasMw >= 0 ? "+" : ""}
+                        {b.biasMw.toFixed(3)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
+          {overall.horizonMetrics && overall.horizonMetrics.length > 0 ? (
+            <Panel
+              title="Accuracy by forecast horizon"
+              hint="Error and 90% conformal interval coverage from 15 minutes ahead through 24 hours ahead."
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[26rem] text-sm">
+                  <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+                    <tr>
+                      <th className="pb-2 font-medium">Horizon</th>
+                      <th className="pb-2 text-right font-medium">MAE</th>
+                      <th className="pb-2 text-right font-medium">vs. Base</th>
+                      <th className="pb-2 text-right font-medium">Coverage</th>
+                      <th className="pb-2 text-right font-medium">Half-width</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y font-mono tabular-nums">
+                    {overall.horizonMetrics.map((h) => (
+                      <tr key={h.steps}>
+                        <td className="py-2 font-sans">{h.window}</td>
+                        <td className="py-2 text-right">{h.mae.toFixed(3)}</td>
+                        <td className={cn("py-2 text-right", h.maeImprovementPct >= 0 ? "text-success" : "text-warning")}>
+                          {h.maeImprovementPct >= 0 ? "−" : "+"}
+                          {Math.abs(h.maeImprovementPct).toFixed(1)}%
+                        </td>
+                        <td className="py-2 text-right">{h.intervalCoveragePct.toFixed(1)}%</td>
+                        <td className="py-2 text-right text-muted-foreground">±{h.intervalHalfWidthMw.toFixed(2)} MW</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          ) : null}
+        </div>
+      ) : null}
 
       <Panel
         title="Chronological split"

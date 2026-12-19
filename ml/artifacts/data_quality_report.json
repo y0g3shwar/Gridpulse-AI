@@ -1,0 +1,589 @@
+{
+  "generatedAt": "2026-12-19T08:44:45+00:00",
+  "dataStart": "2025-10-01T00:00:00",
+  "dataAsOf": "2026-08-31T23:45:00",
+  "timezone": "Asia/Kolkata",
+  "scalingFormula": "MW = Int-kWh-I * multiplying_factor * 4 / 1000",
+  "splitProtocol": {
+    "officialTrainFolder": "train/feeder_load_survey (Sep 2025 boundary + Oct 2025 - Jul 2026)",
+    "officialValFolder": "val/feeder_load_survey (Aug - Sep 2026; Sep 2026 has a documented missing batch)",
+    "officialTestFolder": "test/feeder_load_survey/2026-10.parquet (Oct 2026; targets withheld by organisers)",
+    "internalChronologicalSplits": {
+      "train": "2025-10-15 to 2026-05-31 (fit model, inside official train/)",
+      "tune": "2026-06-01 to 2026-06-30 (early stopping & hyperparameter selection, inside official train/)",
+      "calibration": "2026-07-01 to 2026-07-31 (split-conformal 90% interval calibration, inside official train/)",
+      "validation": "2026-08-01 to 2026-08-31 (August 2026 validation/backtest, inside official val/ \u2014 NOT final official test)"
+    },
+    "officialTestUsedInTraining": false,
+    "officialTestStatus": "withheld_targets_oct_2026"
+  },
+  "cleaningNotes": {
+    "duplicates": "Drop duplicate (METER_CODE, INTERVAL_END_TIME) keeping first",
+    "outages": "Int-kWh-I == 0 and (VR + VY + VB) < 100 V",
+    "noLoad": "Int-kWh-I == 0 and (VR + VY + VB) >= 100 V (preserved, not treated as outage)",
+    "stuckSensor": "Same positive load value repeated >= 2 h (8 intervals)",
+    "spikes": "Hampel filter (9-step centered median/MAD window, historical grid only, never touches forecast horizon) + negative kWh",
+    "repair": "Gaps <= 1 h linearly interpolated; longer gaps filled with trailing 7-day same-slot median"
+  },
+  "fleet": {
+    "masterFeeders": 1477,
+    "circlesCount": 5,
+    "divisionsCount": 20,
+    "substationsCount": 380,
+    "observedRows": 41250313,
+    "activeMeters": 1428,
+    "duplicates": 0,
+    "negativeKwh": 0,
+    "zeroOutageRows": 662669,
+    "zeroNoLoadRows": 1715213,
+    "reverseExportRows": 401749,
+    "testWindow": {
+      "rows": 3771493,
+      "meters": 1387,
+      "from": "2026-10-01T00:15:00",
+      "to": "2026-10-31T23:45:00"
+    },
+    "circles": [
+      {
+        "circle": "BBSR-01",
+        "masterFeeders": 388,
+        "divisions": 4,
+        "substations": 80,
+        "augActiveFeeders": 354,
+        "sepActiveFeeders": 366,
+        "meanTotalMw": 337.1,
+        "p99SumMw": 548.0,
+        "medianFeederMw": 0.86,
+        "zeroPct": 6.1,
+        "exportPct": 0.4,
+        "medianPf": 0.987,
+        "avgTempC": 31.7
+      },
+      {
+        "circle": "CUTTACK",
+        "masterFeeders": 299,
+        "divisions": 5,
+        "substations": 77,
+        "augActiveFeeders": 263,
+        "sepActiveFeeders": 282,
+        "meanTotalMw": 207.8,
+        "p99SumMw": 339.0,
+        "medianFeederMw": 0.71,
+        "zeroPct": 9.8,
+        "exportPct": 0.37,
+        "medianPf": 0.987,
+        "avgTempC": 32.0
+      },
+      {
+        "circle": "BBSR-02",
+        "masterFeeders": 315,
+        "divisions": 4,
+        "substations": 89,
+        "augActiveFeeders": 258,
+        "sepActiveFeeders": 275,
+        "meanTotalMw": 174.8,
+        "p99SumMw": 273.9,
+        "medianFeederMw": 0.51,
+        "zeroPct": 5.9,
+        "exportPct": 0.37,
+        "medianPf": 0.988,
+        "avgTempC": 31.7
+      },
+      {
+        "circle": "DHENKANAL",
+        "masterFeeders": 262,
+        "divisions": 3,
+        "substations": 70,
+        "augActiveFeeders": 227,
+        "sepActiveFeeders": 100,
+        "meanTotalMw": 135.2,
+        "p99SumMw": 230.0,
+        "medianFeederMw": 0.39,
+        "zeroPct": 7.0,
+        "exportPct": 1.69,
+        "medianPf": 0.986,
+        "avgTempC": 31.3
+      },
+      {
+        "circle": "PARADEEP",
+        "masterFeeders": 213,
+        "divisions": 4,
+        "substations": 66,
+        "augActiveFeeders": 180,
+        "sepActiveFeeders": 0,
+        "meanTotalMw": 113.4,
+        "p99SumMw": 178.9,
+        "medianFeederMw": 0.55,
+        "zeroPct": 5.2,
+        "exportPct": 0.0,
+        "medianPf": 0.989,
+        "avgTempC": 31.9
+      }
+    ],
+    "monthly": [
+      {
+        "month": "2025-10",
+        "rows": 3365257,
+        "activeMeters": 1223,
+        "avgMwPerFeeder": 0.722,
+        "avgTempC": 31.5,
+        "zeroPct": 4.8,
+        "exportPct": 3.7
+      },
+      {
+        "month": "2025-11",
+        "rows": 3435357,
+        "activeMeters": 1230,
+        "avgMwPerFeeder": 0.539,
+        "avgTempC": 29.2,
+        "zeroPct": 4.0,
+        "exportPct": 3.76
+      },
+      {
+        "month": "2025-12",
+        "rows": 3464371,
+        "activeMeters": 1246,
+        "avgMwPerFeeder": 0.467,
+        "avgTempC": 26.4,
+        "zeroPct": 4.7,
+        "exportPct": 1.62
+      },
+      {
+        "month": "2026-01",
+        "rows": 3590374,
+        "activeMeters": 1251,
+        "avgMwPerFeeder": 0.468,
+        "avgTempC": 26.6,
+        "zeroPct": 5.5,
+        "exportPct": 0.02
+      },
+      {
+        "month": "2026-02",
+        "rows": 3181989,
+        "activeMeters": 1245,
+        "avgMwPerFeeder": 0.53,
+        "avgTempC": 29.8,
+        "zeroPct": 4.9,
+        "exportPct": 0.05
+      },
+      {
+        "month": "2026-03",
+        "rows": 3558285,
+        "activeMeters": 1266,
+        "avgMwPerFeeder": 0.711,
+        "avgTempC": 32.0,
+        "zeroPct": 4.8,
+        "exportPct": 0.09
+      },
+      {
+        "month": "2026-04",
+        "rows": 3528283,
+        "activeMeters": 1279,
+        "avgMwPerFeeder": 0.876,
+        "avgTempC": 33.2,
+        "zeroPct": 5.8,
+        "exportPct": 0.32
+      },
+      {
+        "month": "2026-05",
+        "rows": 3678110,
+        "activeMeters": 1279,
+        "avgMwPerFeeder": 0.94,
+        "avgTempC": 33.6,
+        "zeroPct": 6.6,
+        "exportPct": 0.37
+      },
+      {
+        "month": "2026-06",
+        "rows": 3540233,
+        "activeMeters": 1265,
+        "avgMwPerFeeder": 0.946,
+        "avgTempC": 33.4,
+        "zeroPct": 7.1,
+        "exportPct": 0.38
+      },
+      {
+        "month": "2026-07",
+        "rows": 3650381,
+        "activeMeters": 1299,
+        "avgMwPerFeeder": 0.743,
+        "avgTempC": 31.5,
+        "zeroPct": 7.3,
+        "exportPct": 0.5
+      },
+      {
+        "month": "2026-08",
+        "rows": 3679329,
+        "activeMeters": 1282,
+        "avgMwPerFeeder": 0.761,
+        "avgTempC": 31.7,
+        "zeroPct": 6.4,
+        "exportPct": 0.58
+      },
+      {
+        "month": "2026-09",
+        "rows": 2577159,
+        "activeMeters": 1352,
+        "avgMwPerFeeder": 0.809,
+        "avgTempC": 31.9,
+        "zeroPct": 7.7,
+        "exportPct": 0.32
+      }
+    ],
+    "mfScalingProof": [
+      {
+        "mf": 40,
+        "meters": 125,
+        "medRawKwh": 4.56,
+        "medScaledMw": 0.73,
+        "medISec": 1.1,
+        "medIPri": 44.0
+      },
+      {
+        "mf": 60,
+        "meters": 31,
+        "medRawKwh": 3.37,
+        "medScaledMw": 0.81,
+        "medISec": 0.77,
+        "medIPri": 46.4
+      },
+      {
+        "mf": 80,
+        "meters": 24,
+        "medRawKwh": 3.45,
+        "medScaledMw": 1.1,
+        "medISec": 0.78,
+        "medIPri": 62.7
+      },
+      {
+        "mf": 120,
+        "meters": 37,
+        "medRawKwh": 2.73,
+        "medScaledMw": 1.31,
+        "medISec": 0.6,
+        "medIPri": 71.6
+      },
+      {
+        "mf": 200,
+        "meters": 266,
+        "medRawKwh": 0.89,
+        "medScaledMw": 0.71,
+        "medISec": 0.21,
+        "medIPri": 41.3
+      },
+      {
+        "mf": 300,
+        "meters": 355,
+        "medRawKwh": 0.48,
+        "medScaledMw": 0.58,
+        "medISec": 0.11,
+        "medIPri": 32.0
+      },
+      {
+        "mf": 400,
+        "meters": 305,
+        "medRawKwh": 0.87,
+        "medScaledMw": 1.39,
+        "medISec": 0.19,
+        "medIPri": 76.0
+      },
+      {
+        "mf": 600,
+        "meters": 51,
+        "medRawKwh": 0.58,
+        "medScaledMw": 1.39,
+        "medISec": 0.12,
+        "medIPri": 72.0
+      }
+    ],
+    "scalingNote": "Int-kWh-I and phase currents (IR/IY/IB) are multiplied by multiplying_factor (CT ratio) to obtain primary MW and A; voltages (~6.0-6.35 kV phase-neutral) are already primary."
+  },
+  "cohortTotals": {
+    "rawRows": 795382,
+    "duplicates": 0,
+    "missing": 8618,
+    "outages": 7292,
+    "noLoad": 7157,
+    "stuck": 8111,
+    "anomalies": 9330,
+    "repaired": 33351,
+    "cleanRows": 804000
+  },
+  "perFeeder": {
+    "XX016203": {
+      "rawRows": 31776,
+      "duplicates": 0,
+      "missing": 384,
+      "outages": 173,
+      "noLoad": 0,
+      "stuck": 92,
+      "anomalies": 57,
+      "repaired": 706,
+      "cleanRows": 32160
+    },
+    "XX001201": {
+      "rawRows": 31872,
+      "duplicates": 0,
+      "missing": 288,
+      "outages": 147,
+      "noLoad": 17,
+      "stuck": 33,
+      "anomalies": 143,
+      "repaired": 611,
+      "cleanRows": 32160
+    },
+    "XX009203": {
+      "rawRows": 31872,
+      "duplicates": 0,
+      "missing": 288,
+      "outages": 338,
+      "noLoad": 46,
+      "stuck": 213,
+      "anomalies": 671,
+      "repaired": 1510,
+      "cleanRows": 32160
+    },
+    "XX019203": {
+      "rawRows": 31872,
+      "duplicates": 0,
+      "missing": 288,
+      "outages": 79,
+      "noLoad": 35,
+      "stuck": 613,
+      "anomalies": 75,
+      "repaired": 1055,
+      "cleanRows": 32160
+    },
+    "XX028202": {
+      "rawRows": 31728,
+      "duplicates": 0,
+      "missing": 432,
+      "outages": 82,
+      "noLoad": 606,
+      "stuck": 188,
+      "anomalies": 426,
+      "repaired": 1128,
+      "cleanRows": 32160
+    },
+    "XX075204": {
+      "rawRows": 31872,
+      "duplicates": 0,
+      "missing": 288,
+      "outages": 324,
+      "noLoad": 260,
+      "stuck": 316,
+      "anomalies": 508,
+      "repaired": 1436,
+      "cleanRows": 32160
+    },
+    "XX043205": {
+      "rawRows": 31776,
+      "duplicates": 0,
+      "missing": 384,
+      "outages": 116,
+      "noLoad": 390,
+      "stuck": 1243,
+      "anomalies": 285,
+      "repaired": 2028,
+      "cleanRows": 32160
+    },
+    "XX058203": {
+      "rawRows": 31728,
+      "duplicates": 0,
+      "missing": 432,
+      "outages": 346,
+      "noLoad": 330,
+      "stuck": 131,
+      "anomalies": 391,
+      "repaired": 1300,
+      "cleanRows": 32160
+    },
+    "XX067201": {
+      "rawRows": 32016,
+      "duplicates": 0,
+      "missing": 144,
+      "outages": 93,
+      "noLoad": 217,
+      "stuck": 1253,
+      "anomalies": 160,
+      "repaired": 1650,
+      "cleanRows": 32160
+    },
+    "XX070201": {
+      "rawRows": 31680,
+      "duplicates": 0,
+      "missing": 480,
+      "outages": 50,
+      "noLoad": 136,
+      "stuck": 44,
+      "anomalies": 114,
+      "repaired": 688,
+      "cleanRows": 32160
+    },
+    "XX117201": {
+      "rawRows": 31968,
+      "duplicates": 0,
+      "missing": 192,
+      "outages": 249,
+      "noLoad": 322,
+      "stuck": 414,
+      "anomalies": 521,
+      "repaired": 1376,
+      "cleanRows": 32160
+    },
+    "XX083203": {
+      "rawRows": 31776,
+      "duplicates": 0,
+      "missing": 384,
+      "outages": 28,
+      "noLoad": 16,
+      "stuck": 471,
+      "anomalies": 66,
+      "repaired": 949,
+      "cleanRows": 32160
+    },
+    "XX088203": {
+      "rawRows": 31872,
+      "duplicates": 0,
+      "missing": 288,
+      "outages": 144,
+      "noLoad": 211,
+      "stuck": 248,
+      "anomalies": 162,
+      "repaired": 842,
+      "cleanRows": 32160
+    },
+    "XX102203": {
+      "rawRows": 31728,
+      "duplicates": 0,
+      "missing": 432,
+      "outages": 279,
+      "noLoad": 422,
+      "stuck": 96,
+      "anomalies": 310,
+      "repaired": 1117,
+      "cleanRows": 32160
+    },
+    "XX098202": {
+      "rawRows": 31776,
+      "duplicates": 0,
+      "missing": 384,
+      "outages": 157,
+      "noLoad": 357,
+      "stuck": 0,
+      "anomalies": 598,
+      "repaired": 1139,
+      "cleanRows": 32160
+    },
+    "XX187201": {
+      "rawRows": 31660,
+      "duplicates": 0,
+      "missing": 500,
+      "outages": 194,
+      "noLoad": 237,
+      "stuck": 217,
+      "anomalies": 216,
+      "repaired": 1127,
+      "cleanRows": 32160
+    },
+    "XX227201": {
+      "rawRows": 31872,
+      "duplicates": 0,
+      "missing": 288,
+      "outages": 722,
+      "noLoad": 339,
+      "stuck": 113,
+      "anomalies": 843,
+      "repaired": 1966,
+      "cleanRows": 32160
+    },
+    "XX124204": {
+      "rawRows": 31776,
+      "duplicates": 0,
+      "missing": 384,
+      "outages": 381,
+      "noLoad": 413,
+      "stuck": 8,
+      "anomalies": 538,
+      "repaired": 1311,
+      "cleanRows": 32160
+    },
+    "XX129206": {
+      "rawRows": 31824,
+      "duplicates": 0,
+      "missing": 336,
+      "outages": 802,
+      "noLoad": 17,
+      "stuck": 625,
+      "anomalies": 484,
+      "repaired": 2247,
+      "cleanRows": 32160
+    },
+    "XX142201": {
+      "rawRows": 31871,
+      "duplicates": 0,
+      "missing": 289,
+      "outages": 196,
+      "noLoad": 618,
+      "stuck": 114,
+      "anomalies": 589,
+      "repaired": 1188,
+      "cleanRows": 32160
+    },
+    "XX170202": {
+      "rawRows": 31871,
+      "duplicates": 0,
+      "missing": 289,
+      "outages": 361,
+      "noLoad": 334,
+      "stuck": 406,
+      "anomalies": 423,
+      "repaired": 1479,
+      "cleanRows": 32160
+    },
+    "XX158203": {
+      "rawRows": 31727,
+      "duplicates": 0,
+      "missing": 433,
+      "outages": 160,
+      "noLoad": 582,
+      "stuck": 196,
+      "anomalies": 579,
+      "repaired": 1368,
+      "cleanRows": 32160
+    },
+    "XX160204": {
+      "rawRows": 31775,
+      "duplicates": 0,
+      "missing": 385,
+      "outages": 443,
+      "noLoad": 819,
+      "stuck": 125,
+      "anomalies": 668,
+      "repaired": 1621,
+      "cleanRows": 32160
+    },
+    "XX168202": {
+      "rawRows": 31919,
+      "duplicates": 0,
+      "missing": 241,
+      "outages": 1121,
+      "noLoad": 19,
+      "stuck": 498,
+      "anomalies": 328,
+      "repaired": 2188,
+      "cleanRows": 32160
+    },
+    "XX226203": {
+      "rawRows": 31775,
+      "duplicates": 0,
+      "missing": 385,
+      "outages": 307,
+      "noLoad": 414,
+      "stuck": 454,
+      "anomalies": 175,
+      "repaired": 1321,
+      "cleanRows": 32160
+    }
+  }
+}

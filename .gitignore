@@ -7,6 +7,11 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Environment secrets (never commit real API keys or tokens)
+.env
+.env.*
+!.env.example
+
 # Local dataset and Python environment (do not commit raw utility data)
 ml/.work/
 .venv/

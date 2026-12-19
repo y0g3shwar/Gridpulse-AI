@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-12-19T08:45:54+00:00",
+  "dataset": "TPCODL Statement 1 (25-feeder cohort)",
+  "evaluationLabel": "August 2026 validation / backtest (October 2026 official test targets withheld)",
+  "trainRows": 549600,
+  "validationRows": 74400,
+  "featureCount": 45,
+  "packageVersions": {
+    "python": "3.12.16",
+    "lightgbm": "4.7.0",
+    "pandas": "3.1.2",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "scikit_learn": "1.10.0",
+    "numpy": "2.5.5",
+    "joblib": "1.6.0"
+  },
+  "results": [
+    {
+      "model": "LightGBM (tpcodl-final-v1)",
+      "family": "gbdt",
+      "fitSeconds": 0.0,
+      "inferMs": 519.4,
+      "mae": 0.141,
+      "rmse": 0.26,
+      "mape": 14.336,
+      "wape": 13.198,
+      "biasMw": -0.009,
+      "peakMaeMw": 0.169
+    },
+    {
+      "model": "HistGradientBoosting (sklearn, L1)",
+      "family": "gbdt",
+      "fitSeconds": 9.27,
+      "inferMs": 100.2,
+      "mae": 0.143,
+      "rmse": 0.262,
+      "mape": 14.319,
+      "wape": 13.355,
+      "biasMw": -0.018,
+      "peakMaeMw": 0.173
+    },
+    {
+      "model": "Ridge Regression (standardized)",
+      "family": "linear",
+      "fitSeconds": 2.28,
+      "inferMs": 47.3,
+      "mae": 0.149,
+      "rmse": 0.264,
+      "mape": 14.553,
+      "wape": 13.953,
+      "biasMw": -0.054,
+      "peakMaeMw": 0.2
+    },
+    {
+      "model": "Previous-day naive (lag 1d)",
+      "family": "baseline",
+      "fitSeconds": 0.0,
+      "inferMs": 0.0,
+      "mae": 0.156,
+      "rmse": 0.309,
+      "mape": 17.005,
+      "wape": 14.608,
+      "biasMw": 0.007,
+      "peakMaeMw": 0.164
+    },
+    {
+      "model": "4-week same-weekday avg",
+      "family": "baseline",
+      "fitSeconds": 0.0,
+      "inferMs": 0.0,
+      "mae": 0.159,
+      "rmse": 0.285,
+      "mape": 15.686,
+      "wape": 14.871,
+      "biasMw": -0.011,
+      "peakMaeMw": 0.193
+    },
+    {
+      "model": "Previous-week naive (lag 7d)",
+      "family": "baseline",
+      "fitSeconds": 0.0,
+      "inferMs": 0.0,
+      "mae": 0.206,
+      "rmse": 0.379,
+      "mape": 19.495,
+      "wape": 19.286,
+      "biasMw": -0.017,
+      "peakMaeMw": 0.248
+    },
+    {
+      "model": "Midnight persistence (prev. 23:45)",
+      "family": "baseline",
+      "fitSeconds": 0.0,
+      "inferMs": 0.0,
+      "mae": 0.281,
+      "rmse": 0.421,
+      "mape": 28.029,
+      "wape": 26.346,
+      "biasMw": 0.112,
+      "peakMaeMw": 0.331
+    }
+  ]
+}

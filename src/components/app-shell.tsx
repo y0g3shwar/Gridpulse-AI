@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Slider } from "@/components/ui/slider";
-import { fmtDayTime, grid, NOW_MS } from "@/lib/grid-data";
+import { fmtDayTime, grid, NOW_MS, parseTs } from "@/lib/grid-data";
+import { fetchRuntimeStatus, type RuntimeStatus } from "@/lib/runtime-api";
 import { MAX_THRESHOLD_PCT, MIN_THRESHOLD_PCT, useSettings } from "@/lib/settings";
+import { cn } from "@/lib/utils";
 
 const NAV = [
   { to: "/", label: "Overview" },
@@ -31,7 +33,29 @@ function Logo() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { thresholdPct, setThresholdPct, alerts, acknowledged } = useSettings();
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
   const openAlerts = alerts.filter((a) => !acknowledged.has(a.id) && a.level !== "watch").length;
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const poll = () => {
+      fetchRuntimeStatus(controller.signal)
+        .then((status) => {
+          if (active) setRuntime(status);
+        })
+        .catch(() => {
+          if (active) setRuntime(null);
+        });
+    };
+    poll();
+    const timer = window.setInterval(poll, 30_000);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, []);
 
   return (
     <div className="min-h-screen">
@@ -83,12 +107,66 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="border-t bg-muted/40">
-          <p className="mx-auto max-w-7xl px-4 py-1.5 text-xs text-muted-foreground sm:px-6">
-            {grid.meta.source === "synthetic"
-              ? "Sample data, not live grid readings. "
-              : `${grid.meta.datasetName ?? "Real utility dataset"} · ${grid.fleet ? `${grid.fleet.activeMeters.toLocaleString("en-IN")} active feeders (${grid.feeders.length}-feeder forecast cohort) · ` : ""}`}
-            Forecast issued {fmtDayTime(NOW_MS)} IST for the next 24 hours, in 15-minute steps.
-          </p>
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 text-xs text-muted-foreground sm:px-6">
+            {(() => {
+              const mode =
+                runtime?.dataMode ??
+                grid.meta.dataMode ??
+                (grid.meta.source === "synthetic" ? "simulated" : "replay");
+              const modeLabel =
+                mode === "live"
+                  ? "LIVE"
+                  : mode === "simulated"
+                    ? "SIMULATED"
+                    : mode === "stale"
+                      ? "STALE / OFFLINE"
+                      : "HISTORICAL REPLAY";
+              const modeTone =
+                mode === "live"
+                  ? "border-success/50 bg-success/10 text-success"
+                  : mode === "stale"
+                    ? "border-destructive/50 bg-destructive/10 text-destructive"
+                    : "border-warning/50 bg-warning/10 text-warning";
+              return (
+                <span className={cn("inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide", modeTone)}>
+                  {modeLabel}
+                </span>
+              );
+            })()}
+            <span>
+              {grid.meta.source === "synthetic"
+                ? "Synthetic demo data, not live grid readings."
+                : `${grid.meta.datasetName ?? "Real utility dataset"}${grid.fleet ? ` · ${grid.fleet.activeMeters.toLocaleString("en-IN")} active feeders (${grid.feeders.length}-feeder cohort)` : ""}`}
+            </span>
+            <span>
+              Data as of{" "}
+              <span className="font-mono">
+                {fmtDayTime(parseTs(runtime?.dataAsOf ?? grid.meta.dataAsOf ?? grid.meta.dataEnd))}
+              </span>{" "}
+              IST
+            </span>
+            <span>
+              Forecast origin{" "}
+              <span className="font-mono">
+                {fmtDayTime(parseTs(runtime?.forecastOrigin ?? grid.meta.now) || NOW_MS)}
+              </span>{" "}
+              IST (96 × 15 min)
+            </span>
+            {(runtime?.modelVersion ?? grid.meta.modelVersion) ? (
+              <span className="font-mono text-[11px]">{runtime?.modelVersion ?? grid.meta.modelVersion}</span>
+            ) : null}
+            <span className="font-mono text-[11px]">
+              {runtime ? "API connected" : "Snapshot fallback"}
+            </span>
+            {(runtime?.generatedAt ?? grid.meta.generatedAt) ? (
+              <span className="ml-auto hidden sm:inline">
+                Generated{" "}
+                <span className="font-mono">
+                  {(runtime?.generatedAt ?? grid.meta.generatedAt ?? "").replace("T", " ").slice(0, 16)} UTC
+                </span>
+              </span>
+            ) : null}
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
