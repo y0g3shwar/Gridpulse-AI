@@ -48,12 +48,14 @@ function formatValue(value: unknown): string {
 export function DemandChart({
   data,
   nowMs,
+  activeTimeMs,
   capacityMw,
   thresholdMw,
   height = 340,
 }: {
   data: SeriesPoint[];
   nowMs: number;
+  activeTimeMs?: number;
   capacityMw?: number;
   thresholdMw?: number;
   height?: number;
@@ -129,8 +131,21 @@ export function DemandChart({
             x={nowMs - STEP_MS}
             stroke="var(--muted-foreground)"
             strokeDasharray="2 4"
-            label={{ value: "Now", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 11 }}
+            label={{ value: "Origin", position: "insideTopRight", fill: "var(--muted-foreground)", fontSize: 11 }}
           />
+          {activeTimeMs !== undefined ? (
+            <ReferenceLine
+              x={activeTimeMs}
+              stroke="var(--primary)"
+              strokeWidth={2}
+              label={{
+                value: fmtTime(activeTimeMs),
+                position: "insideTop",
+                fill: "var(--primary)",
+                fontSize: 11,
+              }}
+            />
+          ) : null}
           {capacityMw !== undefined ? (
             <ReferenceLine
               y={capacityMw}

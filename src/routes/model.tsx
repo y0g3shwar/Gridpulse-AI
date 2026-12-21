@@ -2,6 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { BacktestChart, Legend, type BacktestPoint } from "@/components/charts";
+import { PipelineFlow } from "@/components/grid-meters";
+import { PredictionWorkbench } from "@/components/prediction-workbench";
 import { Panel, Stat } from "@/components/panel";
 import { CIRCLES, fmtDay, getFeeder, grid, parseTs, STEP_MS, type Feeder, type SplitInfo } from "@/lib/grid-data";
 import { cn } from "@/lib/utils";
@@ -99,6 +101,22 @@ function Model() {
           note={`Target ${meta.coverageTargetPct.toFixed(0)}% · ±${overall.intervalHalfWidthMw.toFixed(2)} MW avg half-width`}
         />
       </div>
+
+      <Panel
+        title="Forecasting Pipeline Architecture"
+        hint="Six-stage ingestion, cleaning, zero-leakage feature engineering, LightGBM inference, conformal calibration, and risk classification."
+        className="gp-reveal border-primary/20"
+      >
+        <PipelineFlow data={grid} />
+      </Panel>
+
+      <Panel
+        title="Single-Interval Inference & Decision Trace"
+        hint="Deterministic step-by-step audit of lagged telemetry inputs, GBDT ensemble evaluation, split-conformal bounds, and threshold rule logic."
+        className="gp-reveal border-destructive/20"
+      >
+        <PredictionWorkbench initialFeederId={feeder.id} />
+      </Panel>
 
       {overall.baselines && overall.baselines.length > 0 ? (
         <div className="grid gap-6 lg:grid-cols-2">

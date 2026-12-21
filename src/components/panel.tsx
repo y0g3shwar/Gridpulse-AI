@@ -95,7 +95,14 @@ export function LoadBar({ pct, level }: { pct: number; level: AlertLevel | null 
           : "bg-primary";
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-      <div className={cn("h-full rounded-full", fill)} style={{ width: `${Math.min(pct, 100)}%` }} />
+      <div
+        className={cn(
+          "h-full rounded-full transition-all duration-500 ease-out",
+          fill,
+          (level === "critical" || level === "warning") && "gp-shimmer-bar",
+        )}
+        style={{ width: `${Math.min(pct, 100)}%` }}
+      />
     </div>
   );
 }

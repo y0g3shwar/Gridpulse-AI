@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { DemandChart, Legend } from "@/components/charts";
+import { LoadGaugeMeter, ReplayScrubber, TelemetryRadialMeter } from "@/components/grid-meters";
 import { LevelBadge, Panel, Stat } from "@/components/panel";
 import { Input } from "@/components/ui/input";
 import { ALERT_COPY, worstLevel } from "@/lib/alerts";
@@ -17,6 +18,7 @@ import {
   getFeeder,
   grid,
   NOW_MS,
+  STEP_MS,
 } from "@/lib/grid-data";
 import { useSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
@@ -44,7 +46,24 @@ function Feeders() {
   const { alerts, thresholdPct } = useSettings();
   const [circle, setCircle] = useState<string>("ALL");
   const [query, setQuery] = useState("");
+  const [step, setStep] = useState<number>(0);
+  const [playing, setPlaying] = useState<boolean>(false);
+  const [speed, setSpeed] = useState<number>(2);
   const feeder = getFeeder(search.feeder) ?? grid.feeders[0];
+
+  const maxStep = Math.max(0, (feeder?.forecast.meanMw.length ?? 96) - 1);
+  useEffect(() => {
+    setStep(0);
+    setPlaying(false);
+  }, [feeder?.id]);
+  useEffect(() => {
+    if (!playing) return;
+    const ms = Math.max(90, Math.round(420 / speed));
+    const id = window.setInterval(() => {
+      setStep((s) => (s >= maxStep ? 0 : s + 1));
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [playing, speed, maxStep]);
 
   const filteredFeeders = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -182,50 +201,114 @@ function Feeders() {
             />
           </div>
 
-          <Panel
-            title="Demand forecast (MW)"
-            hint={`Operational limit is ${feeder.capacityMw.toFixed(1)} MW (28-day P99.5 × 1.04); threshold line is ${thresholdPct}% (${fmtMw((feeder.capacityMw * thresholdPct) / 100)} MW).`}
-          >
-            <DemandChart
-              data={feederSeries(feeder)}
-              nowMs={NOW_MS}
-              capacityMw={feeder.capacityMw}
-              thresholdMw={(feeder.capacityMw * thresholdPct) / 100}
-              height={380}
-            />
-            <div className="mt-3">
-              <Legend
-                items={[
-                  { label: "Actual", color: "var(--chart-1)" },
-                  { label: "Forecast", color: "var(--chart-2)", dashed: true },
-                  { label: "90% range", color: "var(--chart-2)", band: true },
-                  { label: "Threshold", color: "var(--warning)", dashed: true },
-                  { label: "Est. peak limit", color: "var(--destructive)", dashed: true },
-                ]}
+          <div className="grid gap-6 xl:grid-cols-[19rem_minmax(0,1fr)]">
+            <Panel
+              title="Feeder load meter"
+              hint={`90% upper bound shown as ghost arc at ${fmtTime(NOW_MS + step * STEP_MS)} IST.`}
+              className="flex flex-col justify-center"
+            >
+              <LoadGaugeMeter
+                size="md"
+                valueMw={feeder.forecast.meanMw[step] ?? now}
+                upperMw={feeder.forecast.upperMw[step] ?? now}
+                capacityMw={feeder.capacityMw}
+                thresholdPct={thresholdPct}
+                label={feeder.name}
+                sublabel={`Range: ${fmtMw(feeder.forecast.lowerMw[step] ?? now)}–${fmtMw(feeder.forecast.upperMw[step] ?? now)} MW`}
               />
-            </div>
-          </Panel>
+            </Panel>
+
+            <Panel
+              title="Demand forecast (MW)"
+              hint={`Operational limit is ${feeder.capacityMw.toFixed(1)} MW (28-day P99.5 × 1.04); threshold line is ${thresholdPct}% (${fmtMw((feeder.capacityMw * thresholdPct) / 100)} MW).`}
+            >
+              <ReplayScrubber
+                step={step}
+                maxStep={maxStep}
+                timestampMs={NOW_MS + step * STEP_MS}
+                playing={playing}
+                speed={speed}
+                onStepChange={(s) => {
+                  setPlaying(false);
+                  setStep(s);
+                }}
+                onTogglePlay={() => setPlaying((p) => !p)}
+                onSpeedChange={setSpeed}
+                onReset={() => {
+                  setPlaying(false);
+                  setStep(0);
+                }}
+              />
+              <div className="mt-3">
+                <DemandChart
+                  data={feederSeries(feeder)}
+                  nowMs={NOW_MS}
+                  activeTimeMs={NOW_MS + step * STEP_MS}
+                  capacityMw={feeder.capacityMw}
+                  thresholdMw={(feeder.capacityMw * thresholdPct) / 100}
+                  height={320}
+                />
+              </div>
+              <div className="mt-3">
+                <Legend
+                  items={[
+                    { label: "Actual", color: "var(--chart-1)" },
+                    { label: "Forecast", color: "var(--chart-2)", dashed: true },
+                    { label: "90% range", color: "var(--chart-2)", band: true },
+                    { label: "Threshold", color: "var(--warning)", dashed: true },
+                    { label: "Est. peak limit", color: "var(--destructive)", dashed: true },
+                  ]}
+                />
+              </div>
+            </Panel>
+          </div>
 
           {health ? (
             <Panel
               title="Smart-meter electrical health (last 30 days)"
-              hint="Observed directly from the 11 kV feeder load-survey telemetry (no external weather feed provided in Statement 1)."
+              hint="Animated radial gauges from real 11 kV feeder telemetry (no external weather feed provided in Statement 1)."
             >
-              <dl className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
-                {[
-                  { label: "Median PF", value: health.medianPf.toFixed(3) },
-                  { label: "Phase voltage", value: `${health.meanVoltageV.toFixed(0)} V` },
-                  { label: "V unbalance", value: `${health.voltageUnbalancePct.toFixed(2)}%` },
-                  { label: "Mean THD-I", value: `${health.meanThdIPct.toFixed(2)}%` },
-                  { label: "Reverse flow", value: `${health.exportPct.toFixed(2)}%` },
-                  { label: "Modem CSQ", value: health.meanCsq.toFixed(1) },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-lg border bg-background/40 p-3">
-                    <dd className="font-mono text-lg tabular-nums">{item.value}</dd>
-                    <dt className="mt-0.5 text-xs text-muted-foreground">{item.label}</dt>
-                  </div>
-                ))}
-              </dl>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <TelemetryRadialMeter
+                  label="Power factor"
+                  valueLabel={health.medianPf.toFixed(2)}
+                  pct={health.medianPf * 100}
+                  tone={health.medianPf >= 0.95 ? "success" : health.medianPf >= 0.9 ? "primary" : "warning"}
+                  hint={health.medianPf >= 0.95 ? "Healthy efficiency" : "Check reactive load"}
+                />
+                <TelemetryRadialMeter
+                  label="Phase voltage"
+                  valueLabel={`${(health.meanVoltageV / 1000).toFixed(2)}k`}
+                  pct={Math.min(100, (health.meanVoltageV / 6900) * 100)}
+                  tone={health.meanVoltageV >= 5900 && health.meanVoltageV <= 6700 ? "primary" : "warning"}
+                  hint={`${health.meanVoltageV.toFixed(0)} V vs 6.35 kV nom.`}
+                />
+                <TelemetryRadialMeter
+                  label="Current THD-I"
+                  valueLabel={`${health.meanThdIPct.toFixed(1)}%`}
+                  pct={Math.min(100, (health.meanThdIPct / 15) * 100)}
+                  tone={health.meanThdIPct <= 5 ? "success" : health.meanThdIPct <= 8 ? "warning" : "destructive"}
+                  hint={health.meanThdIPct <= 5 ? "Low harmonic distortion" : "Elevated harmonics"}
+                />
+                <TelemetryRadialMeter
+                  label="Modem CSQ"
+                  valueLabel={health.meanCsq.toFixed(0)}
+                  pct={Math.min(100, (health.meanCsq / 31) * 100)}
+                  tone={health.meanCsq >= 15 ? "success" : health.meanCsq >= 10 ? "warning" : "destructive"}
+                  hint={`Signal strength / 31`}
+                />
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                <span className="rounded-md border bg-background/40 px-2.5 py-1 font-mono">
+                  V unbalance: <strong className="text-foreground">{health.voltageUnbalancePct.toFixed(2)}%</strong>
+                </span>
+                <span className="rounded-md border bg-background/40 px-2.5 py-1 font-mono">
+                  Reverse export: <strong className="text-foreground">{health.exportPct.toFixed(2)}%</strong>
+                </span>
+                <span className="rounded-md border bg-background/40 px-2.5 py-1 font-mono">
+                  Mean terminal temp: <strong className="text-foreground">{health.meanTermTempC.toFixed(1)}°C</strong>
+                </span>
+              </div>
             </Panel>
           ) : null}
 

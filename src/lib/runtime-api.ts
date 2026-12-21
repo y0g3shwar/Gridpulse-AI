@@ -31,7 +31,7 @@ export const API_BASE_URL: string =
   "http://127.0.0.1:8000";
 
 export async function fetchRuntimeStatus(signal?: AbortSignal): Promise<RuntimeStatus> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/status`, { signal });
+  const res = await fetch(`${API_BASE_URL}/api/v1/status`, signal ? { signal } : undefined);
   if (!res.ok) {
     throw new Error(`API status HTTP ${res.status}`);
   }
@@ -39,11 +39,33 @@ export async function fetchRuntimeStatus(signal?: AbortSignal): Promise<RuntimeS
   return RuntimeStatusSchema.parse(json);
 }
 
-export async function triggerForecastRefresh(): Promise<{ status: string; error?: string }> {
+export interface RefreshResult {
+  status: string;
+  durationMs?: number;
+  inferenceMs?: number;
+  alertsCount?: number;
+  feedersSucceeded?: number;
+  dataAsOf?: string | null;
+  error?: string;
+}
+
+export async function triggerForecastRefresh(): Promise<RefreshResult> {
   const res = await fetch(`${API_BASE_URL}/api/v1/forecast/refresh`, { method: "POST" });
-  const json = (await res.json()) as { status?: string; error?: string };
+  const json = (await res.json()) as {
+    status?: string;
+    durationMs?: number;
+    alertsCount?: number;
+    meta?: { inferenceMs?: number; feedersSucceeded?: number; dataAsOf?: string | null };
+    error?: string;
+  };
   if (!res.ok) {
     throw new Error(json.error ?? `Refresh HTTP ${res.status}`);
   }
-  return { status: json.status ?? "ok" };
+  const out: RefreshResult = { status: json.status ?? "ok" };
+  if (json.durationMs !== undefined) out.durationMs = json.durationMs;
+  if (json.meta?.inferenceMs !== undefined) out.inferenceMs = json.meta.inferenceMs;
+  if (json.alertsCount !== undefined) out.alertsCount = json.alertsCount;
+  if (json.meta?.feedersSucceeded !== undefined) out.feedersSucceeded = json.meta.feedersSucceeded;
+  if (json.meta?.dataAsOf !== undefined) out.dataAsOf = json.meta.dataAsOf;
+  return out;
 }

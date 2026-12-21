@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { fmtDayTime, grid, NOW_MS, parseTs } from "@/lib/grid-data";
-import { fetchRuntimeStatus, type RuntimeStatus } from "@/lib/runtime-api";
+import { fetchRuntimeStatus, triggerForecastRefresh, type RuntimeStatus } from "@/lib/runtime-api";
 import { MAX_THRESHOLD_PCT, MIN_THRESHOLD_PCT, useSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +36,25 @@ function Logo() {
 export function AppShell({ children }: { children: ReactNode }) {
   const { thresholdPct, setThresholdPct, alerts, acknowledged } = useSettings();
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const openAlerts = alerts.filter((a) => !acknowledged.has(a.id) && a.level !== "watch").length;
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setRefreshNote(null);
+    try {
+      await triggerForecastRefresh();
+      const updated = await fetchRuntimeStatus();
+      setRuntime(updated);
+      setRefreshNote("Forecast refreshed");
+    } catch {
+      setRefreshNote("API offline");
+    } finally {
+      setRefreshing(false);
+      window.setTimeout(() => setRefreshNote(null), 3500);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -60,11 +80,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+        <div
+          className="h-[2px] w-full bg-gradient-to-r from-primary via-primary/40 to-destructive/80"
+          aria-hidden="true"
+        />
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
           <Link to="/" className="flex items-center gap-3">
             <Logo />
             <span className="font-display text-lg font-semibold tracking-tight">
               GridPulse <span className="text-primary">AI</span>
+              <span className="ml-1.5 inline-block size-1.5 rounded-full bg-destructive align-middle shadow-[0_0_8px_var(--destructive)]" />
             </span>
           </Link>
 
@@ -128,7 +153,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     ? "border-destructive/50 bg-destructive/10 text-destructive"
                     : "border-warning/50 bg-warning/10 text-warning";
               return (
-                <span className={cn("inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide", modeTone)}>
+                <span className={cn("inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide", modeTone)}>
+                  <span className="gp-pulse-dot size-1.5 rounded-full bg-current" />
                   {modeLabel}
                 </span>
               );
@@ -155,9 +181,26 @@ export function AppShell({ children }: { children: ReactNode }) {
             {(runtime?.modelVersion ?? grid.meta.modelVersion) ? (
               <span className="font-mono text-[11px]">{runtime?.modelVersion ?? grid.meta.modelVersion}</span>
             ) : null}
-            <span className="font-mono text-[11px]">
+            <span className={cn("inline-flex items-center gap-1 font-mono text-[11px]", runtime ? "text-success" : "text-muted-foreground")}>
+              <span className={cn("size-1.5 rounded-full", runtime ? "bg-success" : "bg-muted-foreground/60")} />
               {runtime ? "API connected" : "Snapshot fallback"}
             </span>
+            {runtime ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                className="h-6 gap-1 px-2 font-mono text-[10px]"
+              >
+                <RefreshCw className={cn("size-3", refreshing && "animate-spin")} />
+                {refreshing ? "Running..." : "Run Forecast"}
+              </Button>
+            ) : null}
+            {refreshNote ? (
+              <span className="font-mono text-[10px] text-primary">{refreshNote}</span>
+            ) : null}
             {(runtime?.generatedAt ?? grid.meta.generatedAt) ? (
               <span className="ml-auto hidden sm:inline">
                 Generated{" "}

@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { DemandChart, Legend, MonthlyFleetChart } from "@/components/charts";
+import { CircleMiniCard, LoadGaugeMeter, ReplayScrubber } from "@/components/grid-meters";
 import { LevelBadge, LoadBar, Panel, Stat } from "@/components/panel";
 import { ALERT_COPY, worstLevel } from "@/lib/alerts";
 import {
@@ -15,6 +16,7 @@ import {
   grid,
   NOW_MS,
   peakOf,
+  STEP_MS,
   SYSTEM_CAPACITY_MW,
   systemSeries,
 } from "@/lib/grid-data";
@@ -43,6 +45,22 @@ const systemPeak = peakOf(systemForecast, NOW_MS);
 function Overview() {
   const { alerts, thresholdPct } = useSettings();
   const [circle, setCircle] = useState<string>("ALL");
+  const [step, setStep] = useState<number>(0);
+  const [playing, setPlaying] = useState<boolean>(false);
+  const [speed, setSpeed] = useState<number>(2);
+
+  const maxStep = Math.max(0, systemForecast.length - 1);
+  useEffect(() => {
+    if (!playing) return;
+    const ms = Math.max(90, Math.round(420 / speed));
+    const id = window.setInterval(() => {
+      setStep((s) => (s >= maxStep ? 0 : s + 1));
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [playing, speed, maxStep]);
+
+  const activeMw = systemForecast[step] ?? systemNow;
+  const activeTimeMs = NOW_MS + step * STEP_MS;
   const atRisk = new Set(alerts.filter((a) => a.level !== "watch").map((a) => a.feederId));
   const visibleFeeders = circle === "ALL" ? grid.feeders : grid.feeders.filter((f) => f.district === circle);
   const topAlerts = alerts.slice(0, 5);
@@ -50,16 +68,16 @@ function Overview() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="gp-reveal">
         <h1 className="text-2xl font-semibold sm:text-3xl">Grid overview</h1>
         <p className="mt-1 text-muted-foreground">
           {grid.feeders.length} representative 11 kV feeders across all {CIRCLES.length} TPCODL circles
-          {fleet ? ` (from ${fleet.activeMeters.toLocaleString("en-IN")} active / ${fleet.masterFeeders.toLocaleString("en-IN")} master feeders)` : ""}
-          , forecast for the next 24 hours.
+          {fleet ? ` (${fleet.activeMeters.toLocaleString("en-IN")} active / ${fleet.masterFeeders.toLocaleString("en-IN")} master meters)` : ""}
+          — 96-step day-ahead load forecast and operational headroom monitoring.
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="gp-reveal grid gap-4 sm:grid-cols-2 lg:grid-cols-4" style={{ animationDelay: "60ms" }}>
         <Stat
           label="Cohort demand now"
           value={fmtMw(systemNow, 1)}
@@ -87,20 +105,91 @@ function Overview() {
         />
       </div>
 
-      <Panel
-        title="Cohort demand (MW)"
-        hint="Last 48 hours of cleaned 15-minute readings and the 24-hour forecast, all 25 representative feeders combined (scaled by CT multiplying factor)."
-      >
-        <DemandChart data={series} nowMs={NOW_MS} />
-        <div className="mt-3">
-          <Legend
-            items={[
-              { label: "Actual", color: "var(--chart-1)" },
-              { label: "Forecast", color: "var(--chart-2)", dashed: true },
-            ]}
+      <div className="gp-reveal grid gap-6 lg:grid-cols-[21rem_minmax(0,1fr)]" style={{ animationDelay: "120ms" }}>
+        <Panel
+          title="Aggregate Load Meter"
+          hint={`Synchronized to ${fmtTime(activeTimeMs)} IST forecast interval.`}
+          className="flex flex-col justify-between border-primary/20"
+        >
+          <div className="my-auto py-2">
+            <LoadGaugeMeter
+              valueMw={activeMw}
+              capacityMw={SYSTEM_CAPACITY_MW}
+              thresholdPct={thresholdPct}
+              label="25-Feeder Aggregate Demand"
+              sublabel={`Headroom: ${fmtMw(Math.max(0, SYSTEM_CAPACITY_MW - activeMw), 1)} MW`}
+            />
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2 border-t pt-3 font-mono text-xs">
+            <div>
+              <p className="text-[10px] uppercase text-muted-foreground">Peak 24 h</p>
+              <p className="tabular-nums text-foreground">{fmtMw(systemPeak.mw, 1)} MW</p>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] uppercase text-muted-foreground">Threshold</p>
+              <p className="tabular-nums text-warning">{fmtMw((SYSTEM_CAPACITY_MW * thresholdPct) / 100, 1)} MW</p>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel
+          title="Cohort Demand Forecast & Replay (MW)"
+          hint="48 h cleaned telemetry and 96-step (24 h) LightGBM forecast trajectory."
+        >
+          <ReplayScrubber
+            step={step}
+            maxStep={maxStep}
+            timestampMs={activeTimeMs}
+            playing={playing}
+            speed={speed}
+            onStepChange={(s) => {
+              setPlaying(false);
+              setStep(s);
+            }}
+            onTogglePlay={() => setPlaying((p) => !p)}
+            onSpeedChange={setSpeed}
+            onReset={() => {
+              setPlaying(false);
+              setStep(0);
+            }}
           />
-        </div>
-      </Panel>
+          <div className="mt-3">
+            <DemandChart data={series} nowMs={NOW_MS} activeTimeMs={activeTimeMs} height={290} />
+          </div>
+          <div className="mt-3">
+            <Legend
+              items={[
+                { label: "Actual", color: "var(--chart-1)" },
+                { label: "Forecast", color: "var(--chart-2)", dashed: true },
+                { label: "Replay cursor", color: "var(--primary)" },
+              ]}
+            />
+          </div>
+        </Panel>
+      </div>
+
+      {fleet ? (
+        <Panel
+          title="Circle Telemetry Summary"
+          hint="Click a circle to filter the feeder loading matrix below. Amber indicates the documented Sep 2026 missing batch."
+        >
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {fleet.circles.map((c) => (
+              <CircleMiniCard
+                key={c.circle}
+                circle={c.circle}
+                active={circle === c.circle}
+                augFeeders={c.augActiveFeeders}
+                sepFeeders={c.sepActiveFeeders}
+                p99SumMw={c.p99SumMw}
+                medianPf={c.medianPf}
+                avgTempC={c.avgTempC}
+                onClick={() => setCircle((prev) => (prev === c.circle ? "ALL" : c.circle))}
+              />
+            ))}
+          </div>
+        </Panel>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Panel
